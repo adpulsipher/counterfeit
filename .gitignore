@@ -1,0 +1,10 @@
+node_modules
+dist
+shots
+*.log
+lan/build
+mockups
+tools/bake/cache
+
+.wrangler
+.dev.vars*

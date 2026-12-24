@@ -1,0 +1,5 @@
+// Which everyday words does the fuzzy matcher wrongly turn into game words? npx tsx tools/plain.ts
+import { lexicon, read } from '../src/sim/words'; import { MAPS } from '../src/maps'; import { TOYS } from '../src/sim/bots'; import { readFileSync } from 'fs';
+const W = readFileSync(process.argv[2], 'utf8').split(/\s+/).filter(Boolean); const names = ['Biscuit','Pogo','Tinker','Marzipan','Clunk','Button','Waffles','Sprocket','Dottie','Figaro','Mopsy','Jasper','Tumble','Pickle','Noodle','Bramble','Ziggy','Pebble','Captain','Olive','Rusty','Domino','Truffle','Echo']; const got: Record<string, Set<string>> = {}; void TOYS;
+for (const map of Object.values(MAPS)) for (let k = 0; k < 3; k++) { const L = lexicon(names.slice(k * 8, k * 8 + 8).map((name, i) => ({ id: name, name, color: i })), 'x', map); for (const w of W) for (const t of read(w, L)) if (!t.exact && !t.soft) (got[w] ||= new Set()).add(t.label); }
+console.log(W.length, 'words,', Object.keys(got).length, 'misread:', Object.entries(got).map(([w, s]) => w + '=' + [...s].join('/')).join(', '));

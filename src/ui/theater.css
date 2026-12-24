@@ -1,0 +1,49 @@
+.danceWheel{position:absolute;pointer-events:auto;z-index:30;top:50%;left:50%;transform:translate(-50%,-50%);width:min(94vw,89dvh,396px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#372459,#231735f5 70%);border:3px solid #8672a9;box-shadow:0 12px 42px #14062188}
+.danceWheel button{position:absolute;transform:translate(-50%,-50%);display:grid;place-content:center;border-radius:50%;color:var(--milk);font-size:clamp(18px,4vmin,25px);background:#4b3868}
+.danceWheel .spoke{width:24%;aspect-ratio:1;gap:3px}
+.danceWheel .switchWheel{top:50%;left:50%;width:29%;aspect-ratio:1;font-size:1rem;font-family:var(--disp)}
+.danceWheel small{font:700 clamp(9px,1.66vmin,13px)/1.15 var(--body,system-ui)}
+.danceWheel .wheelClose{left:92%;top:8%;width:38px;height:38px}
+.danceWheel button:hover,.danceWheel button:focus-visible,.danceWheel .switchWheel{background:var(--lamp);color:#352038}
+.playback svg{width:100%;height:min(53dvh,480px)}
+.replayBox input{flex:1;min-width:50px;accent-color:var(--lamp)}
+.replayBox p{min-height:2.5em;text-align:center;color:var(--lamp)}
+.menu .bonus{position:absolute;left:calc(18px + var(--sl));top:calc(84px + var(--st));display:flex;align-items:start;flex-direction:column;gap:10px}
+.menu .bonus .btn{font-size:1rem;padding:10px 14px}
+@media (max-width:760px){.menu .bonus{top:calc(73px + var(--st));left:calc(12px + var(--sl));gap:7px}.menu .bonus .btn{font-size:.84rem;padding:8px 11px}}
+@media (max-width:760px) and (orientation:portrait){.menu .bonus{right:calc(12px + var(--sr));flex-direction:row;justify-content:space-between}}
+.over.revealRole h1{animation:rolePop .66s cubic-bezier(.17,.9,.27,1.38) both}
+.over.revealRole p{animation:rolePop .54s .25s both}
+@keyframes rolePop{from{opacity:0;transform:translateY(24px) scale(.68)}to{opacity:1;transform:none}}
+.hud.critical:after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 12vmin #ff34348c;animation:alarmEdge .86s infinite alternate;pointer-events:none}
+@keyframes alarmEdge{to{opacity:.18}}
+@media(prefers-reduced-motion:reduce){.over.revealRole *,.hud.critical:after{animation:none!important}}
+
+.shopFloor{z-index:3}
+.tagline{position:absolute;left:0;top:0;display:flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;background:#231735e6;box-shadow:0 0 0 2px var(--rim);font:400 .95rem var(--disp);pointer-events:none}
+.tagline.on{background:var(--lamp);color:#352038}
+.shopCard{display:flex;align-items:center;gap:18px;padding:12px 16px;pointer-events:auto;max-width:min(94vw,560px)}
+.shopCard span{display:grid}.shopCard b{font:400 1.25rem/1.15 var(--disp)}.shopCard small{font-weight:700}
+.unboxing{position:fixed;inset:0;z-index:60;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(5vh + var(--st)) 20px calc(5vh + var(--sb));text-align:center;background:radial-gradient(circle at 50% 55%,transparent 38%,#140e26b8)}
+.unboxing h1{font-size:clamp(1.8rem,6vw,3.6rem);text-shadow:0 4px 0 #150e28,0 0 34px var(--r)}
+.unboxing .prize{animation:rolePop .5s cubic-bezier(.17,.9,.27,1.38) both}
+.unboxing p{font-weight:700;color:var(--r)}
+body.cinema #ui>:not(.unboxing),body.cinema .veil{visibility:hidden!important}
+.medal{flex:none!important;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;background:var(--plum3);color:#8c7bab;box-shadow:inset 0 0 0 4px #ffffff14}
+.medal.won{color:#5c2b10;background:conic-gradient(from 20deg,#ffd76a,#fff4c4,#e79a2a,#ffd76a,#fff4c4,#e79a2a,#ffd76a);box-shadow:inset 0 0 0 4px #ffffff5e,0 0 16px #ffc85c70;animation:medalTurn 4.5s ease-in-out infinite}
+@keyframes medalTurn{0%,62%{transform:none}80%{transform:rotateY(180deg)}100%{transform:rotateY(360deg)}}
+.journal .playerCard.c4{background:radial-gradient(circle at 20% 30%,#fff 0 1.5px,transparent 2px) 0 0/46px 46px,radial-gradient(circle,#ffe9a8 0 1px,transparent 2px) 20px 14px/62px 38px,linear-gradient(120deg,#1d1747,#5b2f8f)}
+.journal .playerCard.c5{background:repeating-linear-gradient(135deg,#d9433b 0 18px,#b8322f 18px 36px)}
+.journal .playerCard.c6{background:repeating-conic-gradient(from 0deg at 12% 50%,#f0a02e 0 12deg,#d9822a 12deg 24deg)}
+.journal .playerCard.c7{background:conic-gradient(#1f7a72 25%,#17635e 0 50%,#1f7a72 0 75%,#17635e 0) 0 0/44px 44px}
+.sabflash{position:absolute;left:0;right:0;top:34%;display:flex;align-items:center;justify-content:center;gap:16px;padding:14px;background:linear-gradient(90deg,transparent,#a51e2fe8 22% 78%,transparent);font:400 clamp(1.5rem,5.5vw,3rem)/1.05 var(--disp);color:#fff4e2;text-shadow:0 3px 0 #4c0b18;pointer-events:none;z-index:8;animation:sabIn 1.9s both}
+.sabflash .ic{width:1.5em;height:1.5em;animation:sabShake .13s 9 alternate}
+@keyframes sabIn{0%{transform:translateX(-100%) skewX(-14deg)}14%,80%{transform:none}100%{transform:translateX(100%) skewX(14deg)}}
+@keyframes sabShake{from{transform:rotate(-13deg)}to{transform:rotate(13deg)}}
+.funrow{display:grid;justify-content:center;margin-bottom:10px}
+.names:not(:empty){background:#1c1238d9;border-radius:12px;padding:3px 14px}
+.over .row.wrap{justify-content:center}
+@media(max-height:480px){.journal .playerCard{padding:6px 12px;grid-template-columns:64px 1fr auto}.playerCard>div:last-child{display:flex}.journal{gap:7px}.questRow{padding:6px 0}}
+.finale h1{animation:rolePop .66s cubic-bezier(.17,.9,.27,1.38) both}.finale small{color:var(--dim)}
+@media(prefers-reduced-motion:reduce){.medal.won,.sabflash,.sabflash .ic,.finale h1,.unboxing .prize{animation:none!important}}
+@media(max-width:560px){.shopCard{gap:10px;padding:10px 12px}.tagline{font-size:.8rem;padding:1px 7px}}

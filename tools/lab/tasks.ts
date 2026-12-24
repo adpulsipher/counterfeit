@@ -1,0 +1,6 @@
+import '@fontsource/bagel-fat-one'; import '@fontsource-variable/grandstander';
+import { GAMES } from '../../src/tasks/games'; import { W, H } from '../../src/tasks/kit'; import { rng } from '../../src/core/geom';
+await document.fonts.load('20px "Bagel Fat One"');
+const q = new URLSearchParams(location.search), ks = Object.keys(GAMES), a = +(q.get('a') || 0), list = q.get('k') ? [q.get('k')!] : ks.slice(a, a + 12); (window as any).wins = {}; (window as any).games = {};
+const run = list.map((k) => { const c = document.createElement('canvas'); c.width = W; c.height = H; c.id = k; c.style.width = '100%'; document.getElementById('g')!.append(c); const g = GAMES[k]({ win: () => ((window as any).wins[k] = 1), hint: (t) => console.log(k, t), r: rng(+(q.get('seed') || 7)), live: () => ({ sw: [true, false, false, true, false], freq: 0.7, held: [false, true], i: 0 }), fix: (i, on) => console.log(k, 'fix', i, on) }); (window as any).games[k] = g; return { g, x: c.getContext('2d')! }; });
+let t = 0, n = 0; const step = (dt: number) => { t += dt; for (const r of run) { r.x.setTransform(1, 0, 0, 1, 0, 0); r.x.save(); r.g.draw(r.x, dt, t); r.x.restore(); } }; (window as any).step = step; const f = () => { step(1 / 60); if (++n === 100) (window as any).ok = 1; requestAnimationFrame(f); }; f();

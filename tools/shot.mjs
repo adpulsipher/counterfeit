@@ -1,0 +1,5 @@
+// node tools/shot.mjs name=query[@WxH] ... : screenshots of the lab page, in parallel tabs
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+await Promise.all(process.argv.slice(2).map(async (a) => { const i = a.indexOf('='), n = a.slice(0, i); let [q, sz] = a.slice(i + 1).split('@'); const [w, h] = (sz || '1280x720').split('x').map(Number); const p = await b.newPage({ viewport: { width: w, height: h } }); const er = []; p.on('console', (m) => ['error', 'warning'].includes(m.type()) && er.push(m.text().slice(0, 700))); p.on('pageerror', (e) => er.push(e.message)); await p.goto((process.env.URL || 'http://localhost:5173/') + 'tools/lab/' + (q.startsWith('/') ? q.slice(1) : '?' + q)); try { await p.waitForFunction('window.ok', null, { timeout: 60000 }); } catch { er.push('timeout'); } await p.screenshot({ timeout: 60000, path: `shots/${n}.png` }); console.log(n, JSON.stringify(await p.evaluate('window.info||null')), [...new Set(er)].slice(0, 3).join('\n')); }));
+await b.close();

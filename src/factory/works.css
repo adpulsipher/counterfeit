@@ -1,0 +1,63 @@
+.works{--ink:#19162f;--mint:#78f4d1;--gold:#ffca69;position:fixed;inset:0;z-index:30;pointer-events:auto;display:grid;grid-template:70px minmax(0,1fr)/minmax(0,1fr) clamp(344px,32vw,448px);color:#fff5df;text-align:left}
+.works header{grid-column:1/-1;background:var(--ink);display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:2px solid #524979}
+.works nav,.workRow,.workActions{display:flex;gap:7px}
+.works button,.works input{font:inherit;font-weight:700;font-size:14px;line-height:1.2;color:inherit;background:#39355e;border-radius:12px;min-height:39px;padding:9px 13px;border:1px solid #5b5584;box-shadow:0 3px #100e24;cursor:pointer;transition:background .15s,transform .15s}
+.works button:hover:enabled{transform:translateY(-2px);border-color:var(--mint)}
+.works button:active:enabled{transform:translateY(1px)}
+.works button.hot{background:var(--mint);color:#172737;border-color:#b4ffe6;box-shadow:0 3px #299e90}
+.works button:disabled{opacity:.52;cursor:default}
+.works nav button{font-size:16px;padding-inline:22px}
+.workStatus,.works small{color:var(--mint);font-size:12px;font-weight:800;letter-spacing:.06em}
+.workView{position:relative;min-height:0;touch-action:none;cursor:grab;overflow:hidden}
+.workView:active{cursor:grabbing}
+.workBadge,.workActions{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:97%;text-align:center}
+.workBadge{top:5%;pointer-events:none;text-shadow:0 3px 4px #16102b;background:#19162fbf;padding:9px 20px;border-radius:18px}
+.workBadge strong{display:block;font-size:clamp(18px,2vw,29px);overflow-wrap:anywhere}
+.workActions{bottom:5%;align-items:stretch}
+.workActions button{padding:12px 20px;font-size:16px}
+.workPanel{background:linear-gradient(145deg,#2d284f,var(--ink));border-left:2px solid #514875;padding:25px 23px 48px;overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-color:#645d86 transparent}
+.workPanel h2{margin:7px 0 14px;font-size:28px}
+.workPanel h3{font-size:18px;margin:22px 0 8px}
+.workPanel p{font-size:14px;line-height:1.48;color:#d2cfe8;margin:12px 0}
+.workPanel>button,.workPanel input{width:100%;margin:6px 0}
+.workPanel input{background:#18142e;cursor:text;font-size:21px;margin:12px 0}
+.workRow{margin:9px 0}
+.workRow button{flex:auto;padding:8px 5px}
+.choiceGrid,.worksColors,.workPixels{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.choiceGrid button{padding:8px}
+.worksColors{grid-template-columns:repeat(6,1fr)}
+.worksColors .picked{outline:3px solid white;outline-offset:1px}
+.workPixels{grid-template-columns:repeat(8,1fr);width:min(100%,256px);aspect-ratio:1;margin:16px auto;gap:1px;touch-action:none;cursor:crosshair;background:#564a74}
+.works .rule{height:1px;background:#554e70;margin:22px 0}
+.partsLine{font-size:17px;color:var(--gold)}
+.works progress{width:100%;height:16px;accent-color:var(--gold);margin:7px 0}
+.workEvent,.workRank{display:flex;justify-content:space-between;color:var(--gold);padding:12px;background:#453952;border-radius:12px;margin-bottom:6px;font-weight:bold;font-size:14px}
+.workRank{background:#ffffff0b;color:#eee5fa}
+.workRank b{color:var(--gold)}
+.workTrack{position:relative;height:16px;border-radius:9px;background:#110f24;margin:15px 0}
+.workTrack i{position:absolute;inset:0 35%;background:var(--mint);border-radius:4px}
+.workTrack span{position:absolute;top:-5px;height:26px;width:6px;margin-left:-3px;border-radius:4px;background:#fff;box-shadow:0 0 4px #1a1539}
+@media(max-width:890px),(max-height:510px){
+.works{grid-template:54px minmax(0,1fr)/minmax(0,1fr) min(42vw,336px)}
+.works header{padding-inline:8px}.works button,.works nav button,.workActions button{font-size:12px;padding:7px;min-height:33px}
+.workPanel{padding:14px 13px 32px}.workStatus{font-size:10px}.workBadge{top:3%;padding:4px 12px}.workActions{bottom:4%}}
+@media(max-width:700px) and (orientation:portrait){
+.works{grid-template:76px minmax(0,39vh) minmax(0,1fr)/100%}
+.works header{flex-wrap:wrap;justify-content:center;gap:3px 6px;padding:5px 0}
+.workStatus{width:100%;text-align:center}.works nav{gap:4px}
+.works nav button,.works header>button{font-size:clamp(10px,3vw,14px);padding:7px}
+.workPanel{border-top:2px solid #514875;border-left:0;padding:15px 18px 40px}
+.menu .bonus .btn{font-size:clamp(10px,2.8vw,14px);padding:8px 6px}}
+
+/* Keep clear of the notch and the home bar. */
+.works header{padding-left:calc(22px + var(--sl));padding-right:calc(22px + var(--sr))}
+.works{padding-top:var(--st)}.works::before{content:"";position:absolute;inset:0 0 auto;height:var(--st);background:var(--ink)}
+.workPanel{padding-right:calc(23px + var(--sr));padding-bottom:calc(48px + var(--sb))}
+.workActions{margin-bottom:var(--sb)}
+@media (max-width:890px),(max-height:510px){.works header{padding-left:calc(8px + var(--sl));padding-right:calc(8px + var(--sr))}.workPanel{padding-right:calc(13px + var(--sr))}}
+@media (max-width:700px) and (orientation:portrait){.works header{padding-inline:0}.workPanel{padding-right:18px}}
+@media (orientation:landscape) and (max-height:480px){
+.works{grid-template:52px minmax(0,1fr)/minmax(0,1fr) calc(min(44vw,350px) + var(--sr))}
+.works button,.works nav button{min-height:40px;font-size:13px}.workActions button{min-height:42px;font-size:13px;padding:7px 11px}
+.works .rule{margin:14px 0}.workPanel h2{font-size:22px;margin:3px 0 8px}.workPanel h3{font-size:16px;margin:14px 0 6px}.workPanel p{margin:8px 0;font-size:13px}
+.workBadge strong{font-size:17px}.workPanel input{font-size:18px;margin:8px 0}.workPixels{margin:10px auto;width:min(100%,288px)}}

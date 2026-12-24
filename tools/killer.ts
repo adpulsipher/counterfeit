@@ -1,0 +1,12 @@
+// How well do counterfeit bots kill? npx tsx tools/killer.ts <map> <games> <fakes> [bots]
+import { Host } from '../src/sim/host'; import { dist } from '../src/core/geom';
+const [map = 'workshop', n = '20', f = '2', bots = '9'] = process.argv.slice(2); let kills = 0, seen = 0, found = 0, self = 0, mate = 0, vent = 0, wins = 0, meets = 0, body = 0, ventSeen = 0, outF = 0, outT = 0, alone = 0, len = 0, stay = 0; const gap: number[] = [];
+const reasons: Record<string, number> = {}; let why = '';
+for (let g = 0; g < +n; g++) { let over = ''; const h = new Host(() => {}); h.settings = { ...h.settings, map: map as any, bots: +bots, fakes: +f }; h.syncBots(); const by: Record<string, { k: string; t: number }> = {};
+ const K = h.kill.bind(h); h.kill = (p, id) => { const v = h.players.get(id)!, w = h.alive().filter((q) => q !== p && q !== v && q.role === 'toy' && v && h.sees(q, v.x, v.y)).length, near = h.alive().some((q) => q !== p && q !== v && q.role === 'toy' && dist(q.x, q.y, v.x, v.y) < 14); const ok = K(p, id); if (ok) { kills++; if (w) seen++; if (!near) alone++; by[id] = { k: p.id, t: h.t }; } return ok; };
+ const M = h.callMeeting.bind(h); h.callMeeting = (p, b) => { if (h.phase === 'play') { meets++; if (b) { body++; const o = by[b.pid]; gap.push(h.t - (o?.t || h.t)); if (o?.k === p.id) self++; else if (p.role === 'fake') mate++; } } M(p, b); };
+ const W = h.witness.bind(h); h.witness = (k, w, x, y, v) => { if (k === 'vent') { vent++; if (h.alive().some((q) => q !== w && q.role === 'toy' && h.sees(q, x, y))) ventSeen++; } W(k, w, x, y, v); };
+ const A = h.all.bind(h); (h as any).all = (m: any, x: any) => { if (m.k === 'eject' && m.out) h.players.get(m.out)?.role === 'fake' ? outF++ : outT++; A(m, x); };
+ h.start(); h.onOver = (r, y) => { over = r; why = y; }; while (!over && h.gt < 1500) h.tick(0.05); if (over === 'fake') wins++; reasons[why] = (reasons[why] || 0) + 1; len += h.gt; }
+gap.sort((a, b) => a - b); const pc = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0) + '%';
+console.log(map.padEnd(9), f, 'fake |', bots, 'bots | wins', wins + '/' + n, '| kills/game', (kills / +n).toFixed(1), '| seen by a toy', pc(seen, kills), '| self report', pc(self, body), 'partner', pc(mate, body), '| found after', (gap[gap.length >> 1] || 0).toFixed(0) + 's', '| vents seen', ventSeen + '/' + vent, '| meetings', (meets / +n).toFixed(1), '| out fake', (outF / +n).toFixed(1), 'real', (outT / +n).toFixed(1), '|', (len / +n).toFixed(0) + 's', JSON.stringify(reasons));

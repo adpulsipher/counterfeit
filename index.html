@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Counterfeit</title>
+<meta name="description" content="A toybox-at-night deduction game for 4 to 10 players. Play online or on your own Wi-Fi, free in the browser.">
+<meta name="theme-color" content="#1c1533">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+#windup{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;background:radial-gradient(ellipse at 50% 45%,#45365b,#1c1533 67%);color:#fff1d6;font:400 24px 'Bagel Fat One',system-ui;pointer-events:none}
+#windup img{width:108px;filter:drop-shadow(0 9px 0 #140f27);animation:crank .9s ease-in-out infinite alternate}
+#windup span{margin:32px 0 14px}
+#windup i{width:202px;height:10px;box-shadow:0 3px 0 #150e26;border-radius:10px;background:repeating-linear-gradient(120deg,#ffba44 0 10px,#ffe39e 10px 20px);animation:ribbon .6s linear infinite}
+@keyframes crank{from{transform:rotate(-12deg)}to{transform:translateY(-9px) rotate(12deg)}}
+@keyframes ribbon{to{background-position:46.2px}}
+@media(prefers-reduced-motion:reduce){#windup img,#windup i{animation:none}}
+</style>
+</head>
+<body style="margin:0;background:#1c1533"><div id="windup" role="status"><img src="./icon.svg" alt=""><span>Winding up the toys…</span><i></i></div><canvas id="view"></canvas><div id="ui"></div><script type="module" src="/src/main.ts"></script></body>
+</html>

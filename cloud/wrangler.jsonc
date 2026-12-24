@@ -1,0 +1,11 @@
+{
+  // The shared factory for the website. See README.md in this folder.
+  "name": "counterfeit-factory",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "FACTORY", "class_name": "Factory" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Factory"] }],
+  // Only pages on these sites can use it. Separate several with commas.
+  "vars": { "ALLOWED_ORIGINS": "https://adpulsipher.github.io" }
+}
