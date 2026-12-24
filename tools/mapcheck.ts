@@ -41,4 +41,7 @@ for (const id of MAP_IDS) {
   d.rooms.forEach((r) => { if (!r.hall) { const c = w.center(r.id); s += `<text x="${c[0]}" y="${c[1]}" font-size="1.2" text-anchor="middle" fill="#ff8">${r.name}</text>`; } });
   writeFileSync(`shots/map_${id}.svg`, s + '</svg>');
 }
+import {fieldsCheck} from './fieldcheck';
+fieldsCheck(err);
+if(bad)process.exitCode=1;
 console.log(bad ? bad + ' problems' : 'maps ok');

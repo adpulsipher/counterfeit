@@ -12,6 +12,7 @@ interface Seen { x: number; y: number; vx: number; vy: number; t: number; since:
 
 /** A bot in Toy Royale. It only knows what it has seen or heard, needs a moment to react, and does not aim perfectly. */
 export class RoyaleBot {
+  private detourUntil=0;
   private seen = new Map<P, Seen>(); private path: V2[] = []; private going = ''; private thinkAt = 0; private lookAt = 0; private repathAt = 0; private stuckAt = 0; private lx = 0; private ly = 0;
   private side = R() < 0.5 ? 1 : -1; private sideAt = 0; private err = 0; private errAt = 0; private burst = 0; private restAt = 0; private aim = 0; private foe: P | null = null; private coverAt = 0; private dodge = 0; private dodgeAt = 0; private room = ''; private calm = new Map<P, number>(); private been: string[] = []; private spot: V2 | null = null; private landAt: number; private fled = 0;
   constructor(private h: Host, private br: Royale, private me: P, private who: Persona) { this.landAt = h.playAt + 3 + R() * 5; this.lookAt = R() * 0.2; }
@@ -29,6 +30,7 @@ export class RoyaleBot {
     const { h, me, br } = this, t = h.t; if (br.air(me)) return this.glide(dt); if (me.vent >= 0) { if (t > me.boxAt - 4) h.onMessage(me.id, { k: 'unvent' }); return; }
     if (t >= this.lookAt) { this.lookAt = t + 0.14 + R() * 0.06; this.look(); }
     let vx = 0, vy = 0; const f = this.foe, s = f && this.seen.get(f), hot = !!(f && s && t - s.t < 0.6);
+    if(t<this.detourUntil&&this.path.length){this.fled=this.detourUntil;this.thinkAt=this.detourUntil;}
     if (t >= this.thinkAt) { this.thinkAt = t + 0.3 + R() * 0.2; this.think(hot); }
     const fight = hot && this.fight(f!, s!, dt); if (fight) [vx, vy] = fight; else [vx, vy] = this.walk();
     const sp = BASE_SPEED * h.settings.speed * br.pace(me) * h.world.drag(me.x, me.y, h.gt) * (t < this.dodge ? 2.5 : 1), l = Math.hypot(vx, vy); me.moving = l > 0.1; if (l > 1) { vx /= l; vy /= l; }
@@ -36,7 +38,7 @@ export class RoyaleBot {
     const want = hot ? this.aim : l > 0.1 ? Math.atan2(vy, vx) : me.a; me.a += turn(want - me.a) * Math.min(1, dt * (hot ? 9 + this.skill * 8 : 9));
   }
   private glide(dt: number) {
-    const { h, me, br } = this, w = h.world; if (!this.spot) { const rooms = h.map.rooms.filter((r) => !r.hall && br.safe(...w.center(r.id), 2)), taken = [...br.bots.values()].map((b) => b.room), free = rooms.filter((r) => !this.been.includes(r.id) && taken.filter((q) => q === r.id).length < (R() < 0.2 ? 2 : 1)), r = (free.length ? free : rooms)[Math.floor(R() * (free.length || rooms.length))] || h.map.rooms[0]; this.room = r.id; const c = br.chests.filter((q) => w.roomAt(q.x, q.y) === r), at = c.length ? [c[0].x, c[0].y] : w.center(r.id); this.spot = w.nearFree(at[0] + (R() - 0.5) * 3, at[1] + (R() - 0.5) * 3); }
+    const { h, me, br } = this, w = h.world; if (!this.spot) { const rooms = h.map.rooms.filter((r) => !r.hall && br.safe(...w.center(r.id), 2)), taken = [...br.bots.values()].map((b) => b.room), free = rooms.filter((r) => !this.been.includes(r.id) && taken.filter((q) => q === r.id).length < (h.map.royale?1:R() < 0.2 ? 2 : 1)), r = (free.length ? free : rooms)[Math.floor(R() * (free.length || rooms.length))] || h.map.rooms[0]; this.room = r.id; const c = br.chests.filter((q) => w.roomAt(q.x, q.y) === r), at = c.length ? [c[0].x, c[0].y] : w.center(r.id); this.spot = w.nearFree(at[0] + (R() - 0.5) * 3, at[1] + (R() - 0.5) * 3); }
     const [x, y] = this.spot, d = dist(x, y, me.x, me.y), sp = BASE_SPEED * h.settings.speed * 2.2 * dt; if (d > 0.3) { const k = Math.min(1, sp / d); me.x += (x - me.x) * k; me.y += (y - me.y) * k; me.a = Math.atan2(y - me.y, x - me.x); me.moving = true; } else { me.moving = false; if (h.t > this.landAt) { this.been = [this.room]; br.land(me); } }
   }
   private sees(p: P) { const { h, me } = this, d = dist(p.x, p.y, me.x, me.y), g = this.pack.guns[this.pack.cur]; return d < (g?.g === 'marble' ? 16 : 12.5) && h.world.los(me.x, me.y, p.x, p.y, h.gt); }
@@ -62,6 +64,11 @@ export class RoyaleBot {
   // ---------- fighting ----------
   private fight(p: P, s: Seen, dt: number): [number, number] | null {
     const { h, me, br } = this, t = h.t, k = this.pack, d = dist(s.x, s.y, me.x, me.y), to = Math.atan2(s.y - me.y, s.x - me.x), theirs = br.pack(p), sk = this.skill; void dt;
+    if(h.map.royale&&k.hurtAt>t-.4&&t>this.coverAt&&d>3&&br.zone.nr>6){
+      this.coverAt=t+5;
+      this.run(s.x,s.y);
+      if(this.going==='run')this.fled=t+1.65;
+    }
     if (this.fled > t) return null; const i = this.best(d), safe = br.safe(me.x, me.y);
     if (d < REACH - 0.15 && t >= me.kc && t > s.since && R() < 0.06 + sk * 0.12 && br.smash(me, p)) return [0, 0];
     if (i < 0) { this.aim = to; if (d < 4.5 && (theirs.ar <= 0 || k.hp > 60) && this.who.brave > 0.3 && t >= me.kc - 0.8) return [Math.cos(to), Math.sin(to)]; if (this.going.startsWith('loot') || !safe) return null; this.run(s.x, s.y); return null; }
@@ -74,10 +81,10 @@ export class RoyaleBot {
     const wall = br.blocked(me.x, me.y, s.x, s.y);
     if (t > s.since && t > this.restAt && d < G.range + 0.5 && Math.abs(turn(this.aim - me.a)) < 0.3 && (!wall || R() < 0.3) && !(g.g === 'rocket' && d < 2.8)) { if (br.fire(me, me.a, Math.floor(R() * 1e6))) { this.burst++; if (G.auto ? this.burst > 4 + R() * 7 : true) { this.burst = 0; this.restAt = t + (G.auto ? 0.55 + R() * 0.7 : (0.14 + R() * 0.55) * (1.6 - sk)); } } }
     if (t > this.sideAt) { this.sideAt = t + 0.5 + R() * 1.1; if (R() < 0.55) this.side *= -1; }
-    if (!safe) return null; const like = LIKES[g.g] + (k.rl ? 1.5 : 0), push = clamp((d - like) / 2.5, -1, 1), sx = -Math.sin(to) * this.side, sy = Math.cos(to) * this.side, w = 0.85; let vx = Math.cos(to) * push + sx * w, vy = Math.sin(to) * push + sy * w; if (t < this.dodge) { vx = sx; vy = sy; }
+    if (!safe || h.map.royale&&this.path.length&&(this.going==='shore'||this.going==='zone')) return null; const like = LIKES[g.g] + (k.rl ? 1.5 : 0), push = clamp((d - like) / 2.5, -1, 1), sx = -Math.sin(to) * this.side, sy = Math.cos(to) * this.side, w = 0.85; let vx = Math.cos(to) * push + sx * w, vy = Math.sin(to) * push + sy * w; if (t < this.dodge) { vx = sx; vy = sy; }
     if (!h.world.inside(me.x + vx * 0.9, me.y + vy * 0.9) || !h.world.los(me.x, me.y, me.x + vx * 0.9, me.y + vy * 0.9, h.gt) || !br.safe(me.x + vx, me.y + vy)) { this.side *= -1; this.sideAt = t + 0.6; vx = Math.cos(to) * push; vy = Math.sin(to) * push; } this.path = []; this.going = ''; return [vx, vy];
   }
-  private run(x: number, y: number) { if (this.going === 'run' && this.path.length) return; const { h, me } = this, w = h.world; let b: V2 | null = null, bs = -1e9; for (let i = 0; i < 9; i++) { const a = R() * 6.28, d = 7 + R() * 8, q = w.nearFree(me.x + Math.cos(a) * d, me.y + Math.sin(a) * d), s = dist(q[0], q[1], x, y) - dist(q[0], q[1], me.x, me.y) * 0.3 + (w.los(x, y, q[0], q[1], h.gt) ? 0 : 7) + (this.br.safe(q[0], q[1], 1) ? 6 : -20); if (s > bs) { bs = s; b = q; } } if (b) this.go('run', b[0], b[1]); }
+  private run(x: number, y: number) { if (this.going === 'run' && this.path.length) return; const { h, me } = this, w = h.world; let b: V2 | null = null, bs = -1e9; for (let i = 0; i < 9; i++) { const a = R() * 6.28, d = 7 + R() * 8, q = w.nearFree(me.x + Math.cos(a) * d, me.y + Math.sin(a) * d), s = dist(q[0], q[1], x, y) - dist(q[0], q[1], me.x, me.y) * 0.3 + (w.los(x, y, q[0], q[1], h.gt) ? 0 : h.map.royale?20:7) + (this.br.safe(q[0], q[1], 1) ? 6 : -20); if (s > bs) { bs = s; b = q; } } if (b) this.go('run', b[0], b[1]); }
 
   // ---------- everything else ----------
   private go(k: string, x: number, y: number) { const { h, me } = this; if (this.going === k && this.path.length && h.t < this.repathAt) return true; const p = h.world.path(me.x, me.y, x, y, h.gt); if (!p) return false; this.going = k; this.path = p; this.repathAt = h.t + 3 + R(); return true; }
@@ -89,7 +96,11 @@ export class RoyaleBot {
   private think(hot: boolean) {
     const { h, me, br } = this, t = h.t, k = this.pack, w = h.world, z = br.zone;
     // the storm comes first
-    const late = t > z.t0 - 4 - dist(me.x, me.y, z.nx, z.ny) / 6, out = !br.safe(me.x, me.y, 0.5); if (out || (late && dist(me.x, me.y, z.nx, z.ny) > Math.max(1, z.nr - 1))) { if (this.going === 'zone' && this.path.length) return; for (let i = 0; i < 12; i++) { const a = R() * 6.28, d = Math.sqrt(R()) * z.nr * 0.75, q = w.nearFree(z.nx + Math.cos(a) * d, z.ny + Math.sin(a) * d); if (dist(q[0], q[1], z.nx, z.ny) < Math.max(1.2, z.nr)) { if (k.heal && out) br.act(me, { a: 'heal' }); this.go('zone', q[0], q[1]); return; } } this.go('zone', ...w.nearFree(z.nx, z.ny)); return; }
+    const late = t > z.t0 - (h.map.royale?8:4) - dist(me.x, me.y, z.nx, z.ny) / (h.map.royale?4:6), out = !br.safe(me.x, me.y, 0.5); if (out || (late && dist(me.x, me.y, z.nx, z.ny) > Math.max(1, z.nr - 1))) { if (this.going === 'zone' && this.path.length) return; for (let i = 0; i < 12; i++) { const a = R() * 6.28, d = Math.sqrt(R()) * z.nr * 0.75, q = w.nearFree(z.nx + Math.cos(a) * d, z.ny + Math.sin(a) * d); if (dist(q[0], q[1], z.nx, z.ny) < Math.max(1.2, z.nr)) { if (k.heal && out) br.act(me, { a: 'heal' }); this.go('zone', q[0], q[1]); return; } } this.go('zone', ...w.nearFree(z.nx, z.ny)); return; }
+    if(h.map.royale?.exposed&&Math.hypot(me.x/21,me.y/13)<1&&z.nr>18){
+      const a=Math.atan2(me.y,me.x);
+      this.go('shore',...w.nearFree(23*Math.cos(a),15*Math.sin(a)));return;
+    }
     if (hot) return; const near = [...this.seen].filter(([, s]) => t - s.t < 5).sort((a, b) => dist(a[1].x, a[1].y, me.x, me.y) - dist(b[1].x, b[1].y, me.x, me.y))[0];
     if (k.heal) { this.path = []; return; } if (k.kits > 0 && k.hp <= h.settings.hp * 0.6 && k.hurtAt < t - 1.6) { this.path = []; br.act(me, { a: 'heal' }); return; }
     const g = k.guns[k.cur]; if (g && !k.rl && g.m < GUNS[g.g].mag * 0.6) br.reload(me);
@@ -104,7 +115,18 @@ export class RoyaleBot {
   }
   private walk(): [number, number] {
     const { me, h } = this, t = h.t; while (this.path.length && dist(this.path[0][0], this.path[0][1], me.x, me.y) < (this.path.length > 1 ? 0.45 : 0.3)) this.path.shift(); if (!this.path.length) { this.stuckAt = t; this.lx = me.x; this.ly = me.y; return [0, 0]; }
-    if (t - this.stuckAt > 1) { if (dist(me.x, me.y, this.lx, this.ly) < 0.5) { const w = h.world, a = R() * 6.28, q = w.nearFree(me.x + Math.cos(a) * 1.8, me.y + Math.sin(a) * 1.8), e = this.path[this.path.length - 1]; this.path = [q, ...(w.path(q[0], q[1], e[0], e[1], h.gt) || [])]; const g = this.br.walls.find((v) => dist(v.x, v.y, me.x, me.y) < 1.6); if (g) this.br.fire(me, (me.a = Math.atan2(g.y - me.y, g.x - me.x)), 1); if (R() < 0.3) { this.path = []; this.going = ''; } } this.lx = me.x; this.ly = me.y; this.stuckAt = t; }
+    if (t - this.stuckAt > 1) { if (dist(me.x, me.y, this.lx, this.ly) < 0.5) { if(h.map.royale){
+        // Do not immediately retarget the same chest or scrape along the same corner.
+        const w=h.world;
+        for(let i=0;i<16;i++){
+          const a=R()*Math.PI*2,dx=Math.cos(a),dy=Math.sin(a);
+          const [x,y]=w.move(me.x,me.y,dx*2.7,dy*2.7,h.gt);
+          if(dist(x,y,me.x,me.y)<2||!w.walkable(x,y)||this.br.blocked(me.x,me.y,x,y))continue;
+          if(this.br.chests.some(c=>!c.open&&dist(c.x,c.y,me.x+dx,me.y+dy)<1.08))continue;
+          this.path=[[x,y]];this.going='detour';this.detourUntil=t+.75;
+          this.thinkAt=this.fled=this.detourUntil;break;
+        }
+      }else{const w = h.world, a = R() * 6.28, q = w.nearFree(me.x + Math.cos(a) * 1.8, me.y + Math.sin(a) * 1.8), e = this.path[this.path.length - 1]; this.path = [q, ...(w.path(q[0], q[1], e[0], e[1], h.gt) || [])]; const g = this.br.walls.find((v) => dist(v.x, v.y, me.x, me.y) < 1.6); if (g) this.br.fire(me, (me.a = Math.atan2(g.y - me.y, g.x - me.x)), 1); if (R() < 0.3) { this.path = []; this.going = ''; } }} this.lx = me.x; this.ly = me.y; this.stuckAt = t; }
     if (!this.path.length) return [0, 0]; const [x, y] = this.path[0], d = dist(x, y, me.x, me.y) || 1; return [(x - me.x) / d, (y - me.y) / d];
   }
 }

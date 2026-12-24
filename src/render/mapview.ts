@@ -1,3 +1,4 @@
+import { scenery } from './fieldview';
 import { landmarks } from './destinations';
 import * as THREE from 'three';
 import { World, type Wall } from '../core/world';
@@ -18,7 +19,14 @@ export class MapView {
   private doors: Record<string, THREE.Mesh> = {}; private doorK: Record<string, number> = {}; camHeads: THREE.Mesh[] = []; private camLeds: THREE.Mesh[] = []; light: THREE.Texture; dome: THREE.Mesh;
   private animateZone?: (t:number)=>void;
   constructor(public w: World, hi: boolean) {
-    const d = w.def; this.light = this.bakeLight(hi); this.floors(); this.buildWalls(); this.roomSigns(); this.props(); this.group.add(this.walls);
+    const d = w.def; this.light = this.bakeLight(hi); this.floors();
+    if(d.royale){
+      this.group.add(scenery(d,hi,toyMat()));
+      this.roomSigns();
+    }else{
+      this.buildWalls();this.roomSigns();this.props();
+    }
+    this.group.add(this.walls);
     const out = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), texMat(floorTex('plank', d.outside, d.outside), { color: '#8d88aa' })); out.rotation.x = -Math.PI / 2; out.position.set(0, -0.06, 0); const uv = out.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 26, uv.getY(i) * 26); this.group.add(out);
     const r = rng(7), stars = cv(1024, 512, (c) => { const q = c.createLinearGradient(0, 0, 0, 512); q.addColorStop(0, d.outside); q.addColorStop(0.5, '#' + new THREE.Color(d.outside).multiplyScalar(2.6).getHexString()); q.addColorStop(1, d.outside); c.fillStyle = q; c.fillRect(0, 0, 1024, 512); for (let i = 0; i < 90; i++) { const x = r() * 1024, y = r() * 230, s = 3 + r() * 6; c.fillStyle = d.id === 'workshop' ? 'rgba(255,190,110,.55)' : 'rgba(205,255,190,.75)'; c.beginPath(); for (let k = 0; k < 10; k++) { const a = k * 0.628, R = k % 2 ? s * 0.45 : s; c.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); } c.fill(); } });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 16), new THREE.MeshBasicMaterial({ map: stars, side: THREE.BackSide, depthWrite: false, toneMapped: false })); this.dome.renderOrder = -10; this.group.add(this.dome);
@@ -29,7 +37,7 @@ export class MapView {
 
   /** Paints lamp pools with real wall shadows, plus soft contact shading along walls and under props. */
   private bakeLight(hi: boolean): THREE.Texture {
-    const w = this.w, k = hi ? 12 : 8, W = Math.round((w.maxX - w.minX) * k), H = Math.round((w.maxY - w.minY) * k), X = (x: number) => (x - w.minX) * k, Y = (y: number) => (y - w.minY) * k;
+    const w = this.w, k = Math.min(hi?12:8,2048/Math.max(w.maxX-w.minX,w.maxY-w.minY)), W = Math.round((w.maxX - w.minX) * k), H = Math.round((w.maxY - w.minY) * k), X = (x: number) => (x - w.minX) * k, Y = (y: number) => (y - w.minY) * k;
     U.uLightR.value.set(w.minX, w.minY, 1 / (w.maxX - w.minX), 1 / (w.maxY - w.minY));
     const t = cv(W, H, (c) => {
       c.fillStyle = w.def.ambient; c.globalAlpha = 1; c.fillRect(0, 0, W, H); c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(0, 0, W, H);
@@ -71,7 +79,7 @@ export class MapView {
       c.restore();
     }));
     const quads = (list: { i: number; v: number[][]; n: number[]; h: number }[]) => { const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = []; for (const q of list) { const b = pos.length / 3, u = (q.i % cols) / cols, t = Math.floor(q.i / cols) / rows; q.v.forEach((p, j) => { pos.push(p[0], p[1], p[2]); nor.push(q.n[0], q.n[1], q.n[2]); uv.push(u + (j === 1 || j === 2 ? 1 / cols : 0), 1 - t - (j < 2 ? q.h / rows : 0)); }); idx.push(b, b + 1, b + 2, b, b + 2, b + 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g; };
-    const belts = w.def.belts || [], blocked = (x: number, y: number) => w.def.zone?.pads.some(p=>dist(x,y,p.x,p.y)<1.7) || w.circs.some((q) => dist(q.x, q.y, x, y) < q.r + 0.1) || w.boxes.some((q) => { const dx = x - q.x, dy = y - q.y; return Math.abs(dx * q.c - dy * q.s) < q.hw + 0.1 && Math.abs(dx * q.s + dy * q.c) < q.hd + 0.1; }) || w.def.vents.some((q) => dist(q.x, q.y, x, y) < 0.9) || w.def.stations.some((q) => dist(q.x, q.y, x, y) < (q.game === 'inspect' ? 1.3 : 0.7)) || belts.some((q) => x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h);
+    const belts = w.def.belts || [], blocked = (x: number, y: number) => w.def.royale ? !w.walkable(x,y) : w.def.zone?.pads.some(p=>dist(x,y,p.x,p.y)<1.7) || w.circs.some((q) => dist(q.x, q.y, x, y) < q.r + 0.1) || w.boxes.some((q) => { const dx = x - q.x, dy = y - q.y; return Math.abs(dx * q.c - dy * q.s) < q.hw + 0.1 && Math.abs(dx * q.s + dy * q.c) < q.hd + 0.1; }) || w.def.vents.some((q) => dist(q.x, q.y, x, y) < 0.9) || w.def.stations.some((q) => dist(q.x, q.y, x, y) < (q.game === 'inspect' ? 1.3 : 0.7)) || belts.some((q) => x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h);
     const floor = rooms.map((r, i) => {
       const p = w.polys[w.def.rooms.indexOf(r)], [cx, cy] = w.center(r.id); let best = 1e9, bx = cx, by = cy, bs = 1;
       for (const s of [1.12, 0.95, 0.8]) { const W = 6.4 * s, H = 4 * s; for (let y = cy - 7; y <= cy + 7; y += 0.5) for (let x = cx - 7; x <= cx + 7; x += 0.5) { let bad = 0; for (let a = -3; a <= 3; a++) for (let b = -2; b <= 3; b++) { const q = x + (a / 6) * W, z = y + (b / 4) * H; if (!inPoly(p, q, z)) bad += 6; else if (blocked(q, z)) bad += b > 0 ? 4 : 1.2; } const v = bad + dist(x, y, cx, cy) * 0.1 + (1.12 - s) * 9; if (v < best) { best = v; bx = x; by = y; bs = s; } } }
@@ -193,7 +201,7 @@ export class MapView {
     for (const id in this.doors) { const on = doors.includes(id); this.doorK[id] = THREE.MathUtils.clamp(this.doorK[id] + (on ? dt * 6 : -dt * 4), 0, 1); const k = this.doorK[id], m = this.doors[id]; m.visible = k > 0.01; m.scale.y = k * (top ? 0.62 : 1) + 0.001; }
     const on = watched && (gt * 2) % 1 < 0.6; for (const l of this.camLeds) l.visible = on;
   }
-  dispose() { this.group.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); }); this.light.dispose(); this.group.removeFromParent(); }
+  dispose() { this.group.traverse((o) => { if(o instanceof THREE.InstancedMesh)o.dispose();if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); }); this.light.dispose(); this.group.removeFromParent(); }
 }
 const texCache: Record<string, THREE.Texture> = {};
 function letterTex() { return (texCache.letters ||= cv(1024, 512, (c) => { c.clearRect(0, 0, 1024, 512); c.fillStyle = '#fff4e0'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '108px "Bagel Fat One", sans-serif'; for (let i = 0; i < 26; i++) c.fillText(String.fromCharCode(65 + i), (i % 8) * 128 + 64, (i >> 3) * 128 + 70); })); }

@@ -1,6 +1,9 @@
 /** Collision footprints, shared by the simulation and the renderer. r = circle, w/d = box. `tall` blocks sight. */
 export interface Foot { r?: number; w?: number; d?: number; tall?: boolean; none?: boolean }
 export const FOOT: Record<string, Foot> = {
+  ...Object.fromEntries('tent sandfort ducky bloom basket carrot kennel pots pinwheel lantern icefort chalet engine frosty bell village sled starfir cablecar beacon boxfort taperoll crayons giantbot mail milk boat tumble fries paper plane joystick'.split(' ').map(k=>['br_'+k,{r:2,tall:true}])),
+  br_pine:{r:1,tall:true}, br_shrub:{r:1,tall:true}, br_stacked:{r:1,tall:true},
+  br_drift:{r:1},br_pebble:{r:1},br_parcel:{r:1},
   // play things
   bear: { r: 1.0 }, ball: { r: 0.8 }, drum: { r: 0.9 }, tower: { r: 1.15, tall: true }, rocket: { r: 0.8 },
   xylophone: { w: 2.4, d: 1.1 }, top: { r: 0.6 }, jack: { w: 1.1, d: 1.1 }, blockstack: { w: 1.5, d: 1.5 },

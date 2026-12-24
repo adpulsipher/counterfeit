@@ -47,7 +47,7 @@ export class Royale {
   private spot(r: RoomDef, clear: number): [number, number] | null {
     const w = this.h.world, poly = r.poly, xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     for (let i = 0; i < 40; i++) {
-      const x = x0 + R() * (x1 - x0), y = y0 + R() * (y1 - y0); if (!w.walkable(x, y) || w.roomAt(x, y) !== r) continue;
+      const x = x0 + R() * (x1 - x0), y = y0 + R() * (y1 - y0); if (this.h.map.royale?.exposed&&Math.hypot(x/21,y/13)<1 || !w.walkable(x, y) || w.roomAt(x, y) !== r) continue;
       let ok = true; for (let a = 0; a < 8 && ok; a++) ok = w.walkable(x + Math.cos(a * 0.785) * clear, y + Math.sin(a * 0.785) * clear);
       if (!ok) continue; for (const l of this.loot.values()) if (dist(l.x, l.y, x, y) < 1.3) { ok = false; break; } for (const c of this.chests) if (dist(c.x, c.y, x, y) < 2.6) { ok = false; break; }
       if (ok) return [+x.toFixed(2), +y.toFixed(2)];
@@ -59,10 +59,11 @@ export class Royale {
   private put(x: number, y: number, o: Omit<Loot, 'i' | 'x' | 'y'>) { const l: Loot = { i: ++this.n, x: +x.toFixed(2), y: +y.toFixed(2), ...o }; this.loot.set(l.i, l); return l; }
   private stock() {
     const lots = (n: number) => Math.floor(n * this.h.settings.loot + R()); // the host can ask for more or less
-    for (const r of this.h.map.rooms) if (!r.hall) {
+    for (const r of this.h.map.rooms) if (!r.hall || this.h.map.royale&&r===this.h.map.rooms[0]) {
       const p = r.poly; let area = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; area += p[i][0] * q[1] - q[0] * p[i][1]; } area = Math.abs(area) / 2;
-      for (let i = 0, n = lots(1 + (R() < area / 260 ? 1 : 0)); i < n; i++) { const s = this.spot(r, 1.05); if (s) this.chests.push({ i: ++this.n, x: s[0], y: s[1], r: R() * 6.28, open: false }); }
-      for (let i = 0, n = lots(2 + (R() < area / 220 ? 1 : 0)); i < n; i++) {
+      const big=this.h.map.royale, count=r.hall?(this.h.map.id==='cardboard'?3:5):r.loot==='rich'?4:r.loot==='poor'?1:area>=340?3:2;
+      for (let i = 0, n = lots(big?count:1 + (R() < area / 260 ? 1 : 0)); i < n; i++) { const s = this.spot(r, 1.05); if (s) this.chests.push({ i: ++this.n, x: s[0], y: s[1], r: R() * 6.28, open: false }); }
+      for (let i = 0, n = lots(big?(r.hall?9:count+1):2 + (R() < area / 220 ? 1 : 0)); i < n; i++) {
         const s = this.spot(r, 0.5); if (!s) continue; const u = R();
         if (u < 0.4) { const g = this.gun('floor'); this.put(...s, g); this.around(s[0], s[1], [this.ammo(GUNS[g.g!].ammo, 0.7)]); }
         else this.put(...s, u < 0.66 ? { k: 'arm', n: 25 } : u < 0.78 ? { k: 'kit', n: 1 } : u < 0.88 ? { k: 'block', n: 2 } : this.ammo('darts'));

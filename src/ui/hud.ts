@@ -102,7 +102,7 @@ export class Hud {
   private whereAmI() {
     const g = this.g, p = g.world.place(g.x, g.y), room = roomOf(p), inside = room === p;
     if (p !== this.at) {
-      this.at = p; this.atT = g.now; const k = lookOf(g.map, room); this.els.here.classList.toggle('hall', !inside); fill(this.els.here, roomIcon(k), h('span', null, inside ? null : h('small', null, 'Hall by'), h('b', null, room)));
+      this.at = p; this.atT = g.now; const k = lookOf(g.map, room); this.els.here.classList.toggle('hall', !inside); fill(this.els.here, roomIcon(k), h('span', null, inside ? null : h('small', null, g.map.royale?'Near':'Hall by'), h('b', null, room)));
       if (inside && g.first && room !== this.bannered && g.vent < 0) { this.banner?.remove(); const b = (this.banner = h('div.banner', { style: `--c:${k?.c}` }, roomIcon(k), h('b', null, room))); this.root.append(b); this.later2(2300, () => b.remove()); }
       this.bannered = inside ? room : '';
     }

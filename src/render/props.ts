@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Geo, gearShape, starShape } from './geo';
 import { shade } from './materials';
+import { fieldModels } from './fieldmodels';
 import { SETPIECES } from './setpieces';
 const PI = Math.PI, C = Math.cos, S = Math.sin;
 const RED = '#d9433b', TEAL = '#2fa39a', MUST = '#e0a82e', MILK = '#f6ead6', INK = '#33263a', WOOD = '#a8683c', BLUE = '#3f7fb8', PINK = '#e58fa8', BRASS = '#d9a441', STEEL = '#aab0c2', GRASS = '#6c9f4f';
@@ -9,6 +10,7 @@ type D = (g: Geo, c?: string) => void;
 const legs = (g: Geo, w: number, d: number, h: number, c: string, t = 0.1) => { for (const x of [-1, 1]) for (const z of [-1, 1]) g.box(t, h, t, x * (w / 2 - t), 0, z * (d / 2 - t), c, { bevel: 0.02 }); };
 const table = (g: Geo, w: number, d: number, h: number, c = WOOD) => { legs(g, w, d, h - 0.1, shade(c, 0.75)); g.box(w, 0.12, d, 0, h - 0.12, 0, c); };
 export const MODELS: Record<string, D> = {
+  ...fieldModels,
   ...SETPIECES,
   bear: (g, c = '#b9794a') => { const l = shade(c, 1.35); g.sph(0.72, 0, 0.72, 0, c, { gloss: 0, sy: 1.02 }).sph(0.45, 0, 0.68, 0.38, l, { gloss: 0, sz: 0.8 }).sph(0.55, 0, 1.6, 0.05, c, { gloss: 0 }).sph(0.24, 0, 1.48, 0.5, l, { gloss: 0 }).sph(0.07, 0, 1.58, 0.72, INK); for (const s of [-1, 1]) { g.sph(0.2, s * 0.42, 2.05, 0, c, { gloss: 0 }).sph(0.12, s * 0.42, 2.05, 0.13, l, { gloss: 0 }).sph(0.06, s * 0.2, 1.72, 0.52, INK, { gloss: 1 }).cap(0.2, 0.45, s * 0.75, 0.95, 0.25, c, { rz: s * 0.8, rx: -0.6, gloss: 0 }).cap(0.24, 0.4, s * 0.42, 0.25, 0.7, c, { rx: PI / 2, gloss: 0 }).sph(0.17, s * 0.42, 0.26, 1.12, l, { sz: 0.4, gloss: 0 }); } g.box(0.5, 0.2, 0.12, 0, 1.08, 0.52, RED); },
   ball: (g) => { for (let i = 0; i < 6; i++) g.add(new THREE.SphereGeometry(0.8, 5, 14, (i / 6) * PI * 2, PI / 3), 0, 0.8, 0, i % 2 ? MILK : [RED, MUST, BLUE][i >> 1], { rz: 0.4, gloss: 0.8 }); g.sph(0.17, -0.32, 1.53, 0, MILK, { sy: 0.5, rz: 0.4 }); },

@@ -13,12 +13,13 @@ import { DEFAULT_COS, COLORS, type Cosmetics, type Item } from '../data/items';
 import { GAME_NAME } from '../config';
 
 export type View = 'top' | 'first';
+const FAN=8192;
 const MR = 17; // half-size of the sight mask in world units
 /** Owns the canvas: the game world, the menu stage, camera feeds and item thumbnails. */
 export class Engine {
   r: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(40, 1, 0.08, 260); map: MapView | null = null; fx = new Fx(); stage: Stage;
   private sun = new THREE.DirectionalLight('#fff', 1.75); private hemi = new THREE.HemisphereLight('#c3cbff', '#4a3a58', 0.95); private env: THREE.Texture; quality: number; private pr = 1;
-  private mask = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false }); private maskScene = new THREE.Scene(); private maskCam = new THREE.Camera(); private fan = new THREE.BufferGeometry(); private fanPos = new Float32Array(3 * 900); private fanM: THREE.ShaderMaterial;
+  private mask = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false }); private maskScene = new THREE.Scene(); private maskCam = new THREE.Camera(); private fan = new THREE.BufferGeometry(); private fanPos = new Float32Array(9 * FAN); private fanM: THREE.ShaderMaterial;
   w = 1; h = 1; shake = 0; private topPos = new THREE.Vector3(); snap = true; private lastTop: boolean | null = null; private frames: number[] = [];
   constructor(public canvas: HTMLCanvasElement, quality: number) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.r.debug.checkShaderErrors = import.meta.env.DEV; this.r.outputColorSpace = THREE.SRGBColorSpace; this.r.toneMapping = THREE.NeutralToneMapping; this.r.toneMappingExposure = 1.0;
@@ -38,18 +39,25 @@ export class Engine {
   }
   loadMap(w: World) {
     if (this.map?.w === w) return; this.map?.dispose(); this.map = new MapView(w, this.quality > 0); this.scene.add(this.map.group); U.uLight.value = this.map.light;
-    const cx = (w.minX + w.maxX) / 2, cy = (w.minY + w.maxY) / 2, S = Math.max(w.maxX - w.minX, w.maxY - w.minY) / 2 + 2; this.sun.color.set(w.def.key); this.sun.target.position.set(cx, 0, cy); this.sun.position.set(cx - 22, 48, cy - 26); const c = this.sun.shadow.camera; c.left = -S; c.right = S; c.top = S; c.bottom = -S; c.near = 5; c.far = 130; c.updateProjectionMatrix(); this.lastTop = null; this.snap = true; this.fx.clear();
+    const cx = (w.minX + w.maxX) / 2, cy = (w.minY + w.maxY) / 2, S = w.def.royale?26:Math.max(w.maxX - w.minX, w.maxY - w.minY) / 2 + 2; this.sun.color.set(w.def.key); this.sun.target.position.set(cx, 0, cy); this.sun.position.set(cx - 22, 48, cy - 26); const c = this.sun.shadow.camera; c.left = -S; c.right = S; c.top = S; c.bottom = -S; c.near = 5; c.far = 130; c.updateProjectionMatrix(); this.lastTop = null; this.snap = true; this.fx.clear();
   }
   unloadMap() { this.map?.dispose(); this.map = null; }
   private updateMask(x: number, y: number, R: number, gt: number, doors: string[]) {
-    const w = this.map!.w, far = w.def.moon ? 15 : R, f = visibility(x, y, Math.max(R, far), w.sightSegs(gt, doors), 1.0), n = Math.min(f.length / 2, 298), P = this.fanPos; let k = 0;
+    const w = this.map!.w, radius=w.def.royale?21:MR, far = w.def.moon ? 15 : R, f = visibility(x, y, Math.max(R, far), w.sightSegs(gt, doors), 1.0), n = Math.min(f.length / 2, FAN), P = this.fanPos; let k = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; P[k++] = x; P[k++] = y; P[k++] = 0; P[k++] = f[i * 2]; P[k++] = f[i * 2 + 1]; P[k++] = 0; P[k++] = f[j * 2]; P[k++] = f[j * 2 + 1]; P[k++] = 0; }
-    this.fan.setDrawRange(0, n * 3); (this.fan.attributes.position as THREE.BufferAttribute).needsUpdate = true; this.fanM.uniforms.eye.value.set(x, y, R, MR);
+    this.fan.setDrawRange(0, n * 3); const positions=this.fan.attributes.position as THREE.BufferAttribute;positions.clearUpdateRanges();positions.addUpdateRange(0,k);positions.needsUpdate=true; this.fanM.uniforms.eye.value.set(x, y, R, radius);
     const o = this.r.getRenderTarget(), cc = new THREE.Color(); this.r.getClearColor(cc); this.r.setRenderTarget(this.mask); this.r.setClearColor(0, 1); this.r.clear(); this.r.render(this.maskScene, this.maskCam); this.r.setRenderTarget(o); this.r.setClearColor(cc);
-    U.uMask.value = this.mask.texture; U.uMaskR.value.set(x - MR, y - MR, 1 / (MR * 2), 1 / (MR * 2));
+    U.uMask.value = this.mask.texture; U.uMaskR.value.set(x - radius, y - radius, 1 / (radius * 2), 1 / (radius * 2));
   }
   /** Draws the world from the player's eyes or from above. */
   renderWorld(dt: number, o: { view: View; x: number; y: number; yaw: number; pitch: number; bob: number; vision: number; all: boolean; dim: number; gt: number; doors: string[]; watched: boolean; still?: boolean; /** Toy Royale: how far the camera pulls back, where it leans, how high the player floats, and a scope. */ zoom?: number; px?: number; py?: number; up?: number; scope?: number }) {
+    if(this.map!.w.def.royale&&this.quality>0){
+      const x=Math.round(o.x/4)*4,y=Math.round(o.y/4)*4;
+      if(this.sun.target.position.x!==x||this.sun.target.position.z!==y){
+        this.sun.target.position.set(x,0,y);this.sun.position.set(x-22,48,y-26);
+        this.r.shadowMap.needsUpdate=true;
+      }
+    }
     const top = o.view === 'top'; this.map!.update(dt, o.gt, o.doors, o.watched, top); this.fx.update(dt); if (!o.still) this.adapt(dt);
     U.uLightK.value += (o.dim - U.uLightK.value) * Math.min(1, dt * 4); if (this.lastTop !== top) { this.lastTop = top; this.r.shadowMap.needsUpdate = true; }
     U.uEye.value.set(o.x, o.y, o.vision * 1.7, 0); U.uSee.value = o.all ? 0 : top ? 1 : 2; if (!o.all && top) this.updateMask(o.x, o.y, o.vision, o.gt, o.doors);

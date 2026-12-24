@@ -6,7 +6,7 @@ export type WallStyle = 'blocks' | 'books' | 'crayons' | 'planks' | 'pegboard' |
 
 export interface RoomDef {
   id: string; name: string; poly: V2[]; floor: FloorStyle; tint: string; tint2?: string; wall?: WallStyle;
-  hall?: boolean; noDoors?: boolean; /** Other things people call it, for the bots. */ nick?: string;
+  loot?:'rich'|'poor'; hall?: boolean; noDoors?: boolean; /** Other things people call it, for the bots. */ nick?: string;
 }
 export interface PropDef { k: string; x: number; y: number; r?: number; s?: number; c?: string }
 export interface Station { id: string; game: GameId; x: number; y: number; prop: string; r?: number }
@@ -19,10 +19,12 @@ export interface VentDef { id: number; x: number; y: number; links: number[]; bo
 export interface CamDef { name: string; x: number; y: number; h: number; tx: number; ty: number }
 export interface LampDef { x: number; y: number; r: number; c: string; i?: number }
 export interface FixPoint { x: number; y: number; r?: number }
+export interface Solid {poly:V2[]; height:number; look:'hedge'|'carton'|'tape'|'stream'; tall:boolean}
 export interface MapDef {
+  solids?:Solid[];
   /** Stretches the wait between breaks on maps where toys are often alone. */ pace?: number;
   zone?: {id:import('./expansion').Destination; centers:V2[]; pads:{x:number;y:number;dest:FixPoint}[]; shine:string; half:number[][]; roofs:[number,number,number,number][]};
-  /** Only for Toy Royale: the round length it suggests in seconds, and how far toys can see. */ royale?: { round: number; sight: number };
+  /** Only for Toy Royale: the round length it suggests in seconds, and how far toys can see. */ royale?: { round: number; sight: number; exposed?:V2[] };
   id: MapId; name: string; blurb: string; featureName: string; feature: string;
   rooms: RoomDef[]; props: PropDef[]; stations: Station[]; tasks: TaskDef[]; vents: VentDef[]; cams: CamDef[]; lamps: LampDef[];
   button: { x: number; y: number }; spawnR: number;
@@ -36,7 +38,7 @@ export interface MapDef {
   gear?: { x: number; y: number; r: number; period: number; turn: number };
   moon?: { cx: number; cy: number; ax: number; ay: number; px: number; py: number; ph: number; r: number }[];
 }
-export type MapId = 'playroom' | 'workshop' | 'attic' | import('./expansion').Destination;
+export type MapId = 'backyard'|'cardboard'|'snowglobe' | 'playroom' | 'workshop' | 'attic' | import('./expansion').Destination;
 
 export const rect = (x0: number, y0: number, x1: number, y1: number): V2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 export const oct = (x0: number, y0: number, x1: number, y1: number, c = 2): V2[] => [

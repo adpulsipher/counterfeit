@@ -3,7 +3,7 @@ import { FOOT } from './propdefs';
 import type { MapDef, RoomDef } from '../maps/types';
 import { PLAYER_R } from '../config';
 
-export interface Wall extends Seg { owner: number; nx: number; ny: number }
+export interface Wall extends Seg { solid?:boolean; low?:boolean; owner: number; nx: number; ny: number }
 interface Box { x: number; y: number; hw: number; hd: number; c: number; s: number }
 interface Circ { x: number; y: number; r: number }
 export interface Car { x: number; y: number; a: number; i: number }
@@ -13,7 +13,7 @@ const CELL = 0.5, BUCKET = 4;
 /** A map compiled for play: walls, collision, sight, rooms, paths and the moving parts. Pure logic, no graphics. */
 export const HALL = 'the hall by ';
 /** The room a place name points at, with or without the hallway wording. */
-export const roomOf = (place: string) => (place.startsWith(HALL) ? place.slice(HALL.length) : place);
+export const roomOf = (place: string) => (place.startsWith(HALL) ? place.slice(HALL.length) : place.startsWith('near ')?place.slice(5):place);
 export class World {
   walls: Wall[]; tallSegs: Seg[] = []; sight: Seg[];
   doorSegs: Record<string, Seg[]> = {};
@@ -21,6 +21,10 @@ export class World {
   minX = 1e9; minY = 1e9; maxX = -1e9; maxY = -1e9;
   gw: number; gh: number; nav: Uint8Array[] = [];
   private buckets = new Map<number, { s: Seg[]; b: Box[]; c: Circ[] }>();
+  private rays=new Map<number,Seg[]>();
+  private obstacles=new Map<number,{poly:V2[];tall:boolean}[]>();
+  private search?:{gs:Float32Array;from:Int32Array;marks:Int32Array;epoch:number};
+  disconnected=0;
   polys: V2[][];
   trackLen = 0; private trackPts: { x: number; y: number; s: number }[] = [];
   private legs: { from: number; len: number; t0: number; move: number; dwell: number }[] = [];
@@ -35,6 +39,15 @@ export class World {
     this.minX -= 3; this.minY -= 3; this.maxX += 3; this.maxY += 3;
     const { walls, gaps } = unionOutline(this.polys);
     this.walls = walls;
+    for(const solid of def.solids??[]){
+      const p=polyArea(solid.poly)>0?solid.poly:[...solid.poly].reverse();
+      const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);
+      this.index(this.obstacles,solid,Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys));
+      p.forEach(([ax,ay],i)=>{
+        const [bx,by]=p[(i+1)%p.length],len=dist(ax,ay,bx,by);
+        this.walls.push({ax,ay,bx,by,owner:0,solid:true,low:!solid.tall,nx:(ay-by)/len,ny:(bx-ax)/len});
+      });
+    }
     for (const g of gaps) {
       const room = def.rooms[g.owner];
       if (room.hall || room.noDoors || !def.rooms[g.other].hall) continue;
@@ -61,11 +74,12 @@ export class World {
     };
     for (const p of def.props) add(p.k, p.x, p.y, p.r, p.s);
     for (const s of def.stations) add(s.prop, s.x, s.y, s.r);
-    add('musicbox', def.button.x, def.button.y);
+    if(!def.royale)add('musicbox', def.button.x, def.button.y);
     if (def.stations.length) { add('camdesk', def.camDesk.x, def.camDesk.y, def.camDesk.r);
     add('fuse', def.fix.lights.x, def.fix.lights.y, def.fix.lights.r);
     add('radio', def.fix.radio.x, def.fix.radio.y, def.fix.radio.r); }
-    this.sight = [...this.walls, ...this.tallSegs];
+    this.sight = [...this.walls.filter(s=>!s.low), ...this.tallSegs];
+    for(const s of this.sight)this.index(this.rays,s,s.ax,s.ay,s.bx,s.by);
     this.fillBuckets();
     this.gw = Math.ceil((this.maxX - this.minX) / CELL); this.gh = Math.ceil((this.maxY - this.minY) / CELL);
     if (def.train) this.buildTrain();
@@ -73,6 +87,13 @@ export class World {
     if (def.gear) this.nav.push(this.buildNav(this.gearSegs(def.gear.period)));
   }
 
+  private index<T>(grid:Map<number,T[]>,item:T,ax:number,ay:number,bx:number,by:number){
+    for(let i=Math.floor((Math.min(ax,bx)-this.minX)/BUCKET);i<=Math.floor((Math.max(ax,bx)-this.minX)/BUCKET);i++)
+      for(let j=Math.floor((Math.min(ay,by)-this.minY)/BUCKET);j<=Math.floor((Math.max(ay,by)-this.minY)/BUCKET);j++){
+        const key=i*1000+j,cell=grid.get(key);
+        if(cell)cell.push(item);else grid.set(key,[item]);
+      }
+  }
   private bucket(x: number, y: number) { return Math.floor((x - this.minX) / BUCKET) * 1000 + Math.floor((y - this.minY) / BUCKET); }
   private fillBuckets() {
     const M = 1.2;
@@ -87,8 +108,14 @@ export class World {
     }
   }
 
-  inside(x: number, y: number) { for (const p of this.polys) if (inPoly(p, x, y)) return true; return false; }
+  private blocked(x:number,y:number,shot=false){
+    const set=this.obstacles.get(this.bucket(x,y));
+    if(set)for(const s of set)if((!shot||s.tall)&&inPoly(s.poly,x,y))return true;
+    return false;
+  }
+  inside(x: number, y: number,shot=false) { if(this.def.solids&&this.blocked(x,y,shot))return false; for (const p of this.polys) if (inPoly(p, x, y)) return true; return false; }
   roomAt(x: number, y: number): RoomDef | null {
+    if(this.def.solids&&this.blocked(x,y))return null;
     let hall: RoomDef | null = null;
     for (let i = 0; i < this.polys.length; i++) if (inPoly(this.polys[i], x, y)) {
       if (!this.def.rooms[i].hall) return this.def.rooms[i];
@@ -104,7 +131,7 @@ export class World {
       if (q.hall) return; const p = this.polys[i];
       for (let k = 0; k < p.length; k++) { const n = p[(k + 1) % p.length], [a, b] = closestOnSeg({ ax: p[k][0], ay: p[k][1], bx: n[0], by: n[1] }, x, y), d = dist(a, b, x, y); if (d < best) { best = d; name = q.name; } }
     });
-    return HALL + name;
+    return (this.def.royale?'near ':HALL) + name;
   }
   center(id: string): V2 { const i = this.def.rooms.findIndex((r) => r.id === id); return centroid(this.polys[i]); }
 
@@ -144,6 +171,7 @@ export class World {
   flooded(x:number,y:number){ const z=this.def.zone; if(z?.id!=='pirate')return false; return [5,6].some(i=>Math.abs(x-z.centers[i][0])<z.half[i][0]&&Math.abs(y-z.centers[i][1])<z.half[i][1]); }
   /** How fast you can walk here: wading and chocolate slow you down. */
   drag(x:number,y:number,t:number){
+    if(this.def.royale?.exposed)return inPoly(this.def.royale.exposed,x,y)?1.22:.94;
     const z=this.def.zone; if(!z)return 1;
     if(z.id==='pirate')return this.flooded(x,y)?1-.42*this.tide(t):1;
     if(z.id==='candy')return dist(x,y,...z.centers[4])<5.4?.68:1;
@@ -330,7 +358,18 @@ export class World {
     return o;
   }
   los(ax: number, ay: number, bx: number, by: number, t: number, doors: string[] = []): boolean {
-    for (const s of this.sight) if (segHit(ax, ay, bx, by, s)) return false;
+    // For each crossed column, visit only rows spanned by that portion of the ray.
+    const left=Math.min(ax,bx),right=Math.max(ax,bx),slope=ax===bx?0:(by-ay)/(bx-ax);
+    const end=Math.floor((right-this.minX)/BUCKET);
+    for(let i=Math.floor((left-this.minX)/BUCKET);i<=end;i++){
+      const x=this.minX+i*BUCKET;
+      const a=ax===bx?ay:ay+(Math.max(x,left)-ax)*slope,b=ax===bx?by:ay+(Math.min(x+BUCKET,right)-ax)*slope;
+      const max=Math.floor((Math.max(a,b)-this.minY+1e-8)/BUCKET);
+      for(let j=Math.floor((Math.min(a,b)-this.minY-1e-8)/BUCKET);j<=max;j++){
+        const cell=this.rays.get(i*1000+j);
+        if(cell)for(const s of cell)if(segHit(ax,ay,bx,by,s))return false;
+      }
+    }
     for (const d of doors) if (this.doorSegs[d]) for (const s of this.doorSegs[d]) if (segHit(ax, ay, bx, by, s)) return false;
     if (this.def.gear) for (const s of this.gearSegs(t)) if (segHit(ax, ay, bx, by, s)) return false;
     return true;
@@ -357,6 +396,7 @@ export class World {
     if (!g[q[0]]) for (let k = 0; k < g.length; k++) if (g[k] && Math.abs((k % W) - bi) < 6 && Math.abs(((k / W) | 0) - bj) < 6) { q[0] = k; break; }
     keep[q[0]] = 1;
     while (q.length) { const c = q.pop()!; for (const d of [1, -1, W, -W]) if (g[c + d] && !keep[c + d]) { keep[c + d] = 1; q.push(c + d); } }
+    if(this.def.royale)for(let i=0;i<g.length;i++)if(g[i]&&!keep[i])this.disconnected++;
     return keep;
   }
   navAt(t: number) {
@@ -370,7 +410,7 @@ export class World {
   nearFree(x: number, y: number, nav = this.nav[0]): V2 {
     const [ci, cj] = this.cell(x, y);
     let best = 1e9, out: V2 = [x, y];
-    for (let r = 0; r < 12; r++) {
+    for (let r = 0; r < Math.max(this.gw,this.gh); r++) {
       for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
         if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || i < 0 || j < 0 || i >= this.gw || j >= this.gh || !nav[j * this.gw + i]) continue;
         const px = this.minX + (i + 0.5) * CELL, py = this.minY + (j + 0.5) * CELL, d = dist(px, py, x, y);
@@ -399,7 +439,12 @@ export class World {
     if (!this.walkable(bx, by, nav)) [bx, by] = this.nearFree(bx, by, nav);
     const [si, sj] = this.cell(ax, ay), [ei, ej] = this.cell(bx, by), S = sj * W + si, E = ej * W + ei;
     if (this.clear(ax, ay, bx, by, nav)) return [[bx, by]];
-    const n = W * this.gh, gs = new Float32Array(n).fill(1e9), from = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+    const n=W*this.gh;
+    // Positive stamps mark discovered cells, negative stamps mark settled cells.
+    const cache=this.search??={gs:new Float32Array(n),from:new Int32Array(n),marks:new Int32Array(n),epoch:0};
+    if(cache.epoch===2147483647){cache.marks.fill(0);cache.epoch=0;}
+    const {gs,from,marks}=cache,epoch=++cache.epoch;
+    from[S]=-1;marks[S]=epoch;
     const hk: number[] = [], hv: number[] = [];
     const up = (k: number, v: number) => { let i = hk.length; hk.push(k); hv.push(v); while (i) { const p = (i - 1) >> 1; if (hk[p] <= hk[i]) break; [hk[p], hk[i]] = [hk[i], hk[p]]; [hv[p], hv[i]] = [hv[i], hv[p]]; i = p; } };
     const down = () => {
@@ -410,7 +455,7 @@ export class World {
     gs[S] = 0; up(0, S);
     while (hk.length) {
       const c = down();
-      if (done[c]) continue; done[c] = 1;
+      if (marks[c]===-epoch) continue; marks[c]=-epoch;
       if (c === E) break;
       const ci = c % W, cj = (c / W) | 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
@@ -418,13 +463,13 @@ export class World {
         const i = ci + di, j = cj + dj;
         if (i < 0 || j < 0 || i >= W || j >= this.gh) continue;
         const k = j * W + i;
-        if (!nav[k] || done[k]) continue;
+        if (!nav[k] || marks[k]===-epoch) continue;
         if (di && dj && (!nav[cj * W + i] || !nav[j * W + ci])) continue;
         const g = gs[c] + (di && dj ? 1.414 : 1);
-        if (g < gs[k]) { gs[k] = g; from[k] = c; up(g + Math.hypot(i - ei, j - ej), k); }
+        if (marks[k]!==epoch||g < gs[k]) { marks[k]=epoch;gs[k] = g; from[k] = c; up(g + (this.def.royale?1.18:1)*Math.hypot(i - ei, j - ej), k); }
       }
     }
-    if (!done[E]) return null;
+    if (marks[E]!==-epoch) return null;
     const raw: V2[] = [];
     for (let c = E; c !== -1; c = from[c]) raw.push([this.minX + ((c % W) + 0.5) * CELL, this.minY + (((c / W) | 0) + 0.5) * CELL]);
     raw.reverse(); raw[raw.length - 1] = [bx, by];
