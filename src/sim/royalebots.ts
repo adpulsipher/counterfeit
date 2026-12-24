@@ -1,9 +1,10 @@
 import type { Host, P } from './host';
 import type { Royale } from './royale';
 import type { Persona } from './language';
+import { inPoly } from '../core/geom';
 import { BASE_SPEED } from './host';
 import { type V2, clamp, dist } from '../core/geom';
-import { GUNS, REACH, type GunId, type Loot } from './guns';
+import { AMMO, GUNS, REACH, type GunId, type Loot } from './guns';
 
 const R = Math.random, turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** The distance each gun likes to fight at. */
@@ -38,7 +39,7 @@ export class RoyaleBot {
     const want = hot ? this.aim : l > 0.1 ? Math.atan2(vy, vx) : me.a; me.a += turn(want - me.a) * Math.min(1, dt * (hot ? 9 + this.skill * 8 : 9));
   }
   private glide(dt: number) {
-    const { h, me, br } = this, w = h.world; if (!this.spot) { const rooms = h.map.rooms.filter((r) => !r.hall && br.safe(...w.center(r.id), 2)), taken = [...br.bots.values()].map((b) => b.room), free = rooms.filter((r) => !this.been.includes(r.id) && taken.filter((q) => q === r.id).length < (h.map.royale?1:R() < 0.2 ? 2 : 1)), r = (free.length ? free : rooms)[Math.floor(R() * (free.length || rooms.length))] || h.map.rooms[0]; this.room = r.id; const c = br.chests.filter((q) => w.roomAt(q.x, q.y) === r), at = c.length ? [c[0].x, c[0].y] : w.center(r.id); this.spot = w.nearFree(at[0] + (R() - 0.5) * 3, at[1] + (R() - 0.5) * 3); }
+    const { h, me, br } = this, w = h.world; if (!this.spot) { const rooms = h.map.rooms.filter((r) => !r.hall && br.safe(...w.center(r.id), 2)), taken = [...br.bots.values()].map((b) => b.room), free = rooms.filter((r) => !this.been.includes(r.id) && taken.filter((q) => q === r.id).length < (h.map.royale?1:R() < 0.2 ? 2 : 1)), r = (free.length ? free : rooms)[Math.floor(R() * (free.length || rooms.length))] || h.map.rooms[0]; this.room = r.id; const c = br.chests.filter((q) => !q.ammo && w.roomAt(q.x, q.y) === r), at = c.length ? [c[0].x, c[0].y] : w.center(r.id); this.spot = w.nearFree(at[0] + (R() - 0.5) * 3, at[1] + (R() - 0.5) * 3); }
     const [x, y] = this.spot, d = dist(x, y, me.x, me.y), sp = BASE_SPEED * h.settings.speed * 2.2 * dt; if (d > 0.3) { const k = Math.min(1, sp / d); me.x += (x - me.x) * k; me.y += (y - me.y) * k; me.a = Math.atan2(y - me.y, x - me.x); me.moving = true; } else { me.moving = false; if (h.t > this.landAt) { this.been = [this.room]; br.land(me); } }
   }
   private sees(p: P) { const { h, me } = this, d = dist(p.x, p.y, me.x, me.y), g = this.pack.guns[this.pack.cur]; return d < (g?.g === 'marble' ? 16 : 12.5) && h.world.los(me.x, me.y, p.x, p.y, h.gt); }
@@ -97,16 +98,16 @@ export class RoyaleBot {
     const { h, me, br } = this, t = h.t, k = this.pack, w = h.world, z = br.zone;
     // the storm comes first
     const late = t > z.t0 - (h.map.royale?8:4) - dist(me.x, me.y, z.nx, z.ny) / (h.map.royale?4:6), out = !br.safe(me.x, me.y, 0.5); if (out || (late && dist(me.x, me.y, z.nx, z.ny) > Math.max(1, z.nr - 1))) { if (this.going === 'zone' && this.path.length) return; for (let i = 0; i < 12; i++) { const a = R() * 6.28, d = Math.sqrt(R()) * z.nr * 0.75, q = w.nearFree(z.nx + Math.cos(a) * d, z.ny + Math.sin(a) * d); if (dist(q[0], q[1], z.nx, z.ny) < Math.max(1.2, z.nr)) { if (k.heal && out) br.act(me, { a: 'heal' }); this.go('zone', q[0], q[1]); return; } } this.go('zone', ...w.nearFree(z.nx, z.ny)); return; }
-    if(h.map.royale?.exposed&&Math.hypot(me.x/21,me.y/13)<1&&z.nr>18){
+    if(h.map.royale?.exposed&&inPoly(h.map.royale.exposed,me.x,me.y)&&z.nr>18){
       const a=Math.atan2(me.y,me.x);
-      this.go('shore',...w.nearFree(23*Math.cos(a),15*Math.sin(a)));return;
+      this.go('shore',...w.nearFree(28*Math.cos(a),18.5*Math.sin(a)));return;
     }
     if (hot) return; const near = [...this.seen].filter(([, s]) => t - s.t < 5).sort((a, b) => dist(a[1].x, a[1].y, me.x, me.y) - dist(b[1].x, b[1].y, me.x, me.y))[0];
     if (k.heal) { this.path = []; return; } if (k.kits > 0 && k.hp <= h.settings.hp * 0.6 && k.hurtAt < t - 1.6) { this.path = []; br.act(me, { a: 'heal' }); return; }
     const g = k.guns[k.cur]; if (g && !k.rl && g.m < GUNS[g.g].mag * 0.6) br.reload(me);
     // things worth having that are in view, and chests in this room
     let bx = 0, by = 0, bk = '', bs = 0.5; for (const l of br.loot.values()) { const d = dist(l.x, l.y, me.x, me.y); if (d > 14) continue; const v = this.worth(l) - d; if (v > bs && br.safe(l.x, l.y) && (d < 3 || w.los(me.x, me.y, l.x, l.y, h.gt))) { bs = v; bx = l.x; by = l.y; bk = 'loot' + l.i; } }
-    for (const c of br.chests) { if (c.open) continue; const d = dist(c.x, c.y, me.x, me.y), gold = c.gold && (c.at ?? 0) < t + 6; if (d > (gold ? 34 : 13) || !br.safe(c.x, c.y)) continue; const v = (gold ? 30 : k.guns.some((q) => !q) ? 24 : 15) - d; if (v > bs && (gold || w.los(me.x, me.y, c.x, c.y, h.gt))) { bs = v; bx = c.x; by = c.y; bk = 'chest' + c.i; } }
+    for (const c of br.chests) { if (c.open) continue; const d = dist(c.x, c.y, me.x, me.y), gold = c.gold && (c.at ?? 0) < t + 6; if (d > (gold ? 34 : 13) || !br.safe(c.x, c.y)) continue; if (c.ammo && !k.guns.some((q) => q && k.ammo[GUNS[q.g].ammo] < AMMO[GUNS[q.g].ammo].n)) continue; const v = (gold ? 30 : c.ammo ? 20 : k.guns.some((q) => !q) ? 24 : 15) - d; if (v > bs && (gold || w.los(me.x, me.y, c.x, c.y, h.gt))) { bs = v; bx = c.x; by = c.y; bk = 'chest' + c.i; } }
     if (bk) { const d = dist(bx, by, me.x, me.y); if (bk.startsWith('chest')) { if (d < 1.9 && br.open(me, +bk.slice(5))) { this.path = []; this.thinkAt = t + 0.35; return; } } else if (d < 1.7) { const l = br.loot.get(+bk.slice(4)); if (l?.k === 'gun' && !k.guns.includes(null)) { const low = k.guns.reduce((a, q, i) => (q!.r < k.guns[a]!.r ? i : a), 0); if (low !== k.cur) br.act(me, { a: 'swap', i: low }); } if (l && br.take(me, l, true)) { this.path = []; this.thinkAt = t + 0.15; return; } } if (this.go(bk, bx, by)) return; }
     const armed = this.best(6) >= 0; if (near && armed && (br.zone.n > 0 || this.who.brave > 0.7) && k.hp + k.ar > 110 && (this.calm.get(near[0]) ?? 0) < t) { if (this.go('hunt', near[1].x, near[1].y)) return; }
     if (this.path.length && this.going !== 'hunt') return; const here = w.roomAt(me.x, me.y); if (here && !this.been.includes(here.id)) { this.been.push(here.id); if (this.been.length > 7) this.been.shift(); }

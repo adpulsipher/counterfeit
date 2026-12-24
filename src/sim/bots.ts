@@ -58,6 +58,19 @@ export class BotMind {
     BotMind.quiet = 0; this.proof = null; this.piles = []; this.bodySeen = null; this.goal = null; this.path = []; this.queue = []; this.greeted = {}; this.myRooms = []; this.visible = [];
     this.pauseUntil = this.h.playAt + R() * 1.8; this.planSab = this.h.playAt + 18 + R() * 25; this.coverUntil = 0; this.mine.clear(); this.settled.clear(); this.alibi = null; this.frame = ''; this.shutFor = ''; this.doubted = {}; this.ventWait = 0;
   }
+  /** Smoke in the eyes: lose track of everyone until it clears. */
+  blinded() { this.goal = null; this.path = []; this.visible = []; this.pauseUntil = this.h.t + this.h.settings.blind; }
+  private smokeAt = 0;
+  /** Prop Hunt: somewhere close enough to reach before the smoke clears, out of the hunter's sight, best beside other furniture. */
+  private hideout(foe: P): V2 | null {
+    const h = this.h, w = h.world, me = this.me, far = h.speedOf(me) * h.settings.blind * 0.9; let best: V2 | null = null, top = -1e9;
+    for (let i = 0; i < 22; i++) {
+      const a = R() * 6.283, d = far * (0.45 + R() * 0.55), [x, y] = w.nearFree(me.x + Math.cos(a) * d, me.y + Math.sin(a) * d, w.navAt(h.gt)); if (dist(x, y, me.x, me.y) > far) continue;
+      const p = w.path(me.x, me.y, x, y, h.gt); if (!p) continue; let len = 0, px = me.x, py = me.y; for (const q of p) { len += dist(px, py, q[0], q[1]); px = q[0]; py = q[1]; } if (len > far) continue;
+      const v = (w.los(foe.x, foe.y, x, y, h.gt, h.doorList()) ? 0 : 6) + dist(x, y, foe.x, foe.y) * 0.5 + (h.map.props.some((q) => dist(q.x, q.y, x, y) < 2.4) ? 2 : 0) + R() * 2; if (v > top) { top = v; best = [x, y]; }
+    }
+    return best;
+  }
   converted() { this.goal = null; this.path = []; this.pauseUntil = this.h.t + 2.6; }
   private mate(id: string) { return this.me.role === 'fake' && this.h.players.get(id)?.role === 'fake'; }
   private blame(id: string, w: number, kind: string, room?: string) {
@@ -75,6 +88,7 @@ export class BotMind {
     if (h.phase !== 'play' || !me.playing) return;
     if (t >= this.lookAt) { this.lookAt = t + 0.22 + R() * 0.08; if (me.alive) this.look(); }
     if (me.downUntil > t) { me.moving = false; return; }
+    if (h.arena.stuck(me)) { me.moving = false; this.goal = null; this.path = []; [me.x, me.y] = h.world.move(me.x, me.y, 0, 0, h.gt, h.doorList()); return; }
     if (h.settings.mode !== 'classic') this.thinkChase(); else if (!me.alive) this.thinkGhost(); else if (me.role === 'fake') this.thinkFake(); else this.thinkToy();
     this.act(dt);
   }
@@ -339,6 +353,7 @@ export class BotMind {
     }
     if (me.role === 'fake') {
       if (t < h.playAt + grace(h.settings.mode,h.settings.hideTime)) { me.moving = false; this.goal = null; return; }
+      if (h.arena.blind(me)) { me.moving = false; return; }
       const prey = this.visible.filter((p) => h.enemy(me, p)).sort((a, b) => dist(a.x, a.y, me.x, me.y) - dist(b.x, b.y, me.x, me.y))[0];
       if (prey) { if (dist(prey.x, prey.y, me.x, me.y) < h.settings.killRange && h.kill(me, prey.id)) { this.goal = null; this.pauseUntil = t + 0.7; return; } if (this.goal?.k !== 'hunt' || this.goal.who !== prey.id) { this.goal = { k: 'hunt', who: prey.id, until: t + 6 }; this.path = []; } return; }
       if (this.goal || t < this.pauseUntil) return;
@@ -348,6 +363,13 @@ export class BotMind {
     }
     if (me.vent >= 0) { if (t > this.ventAt) { const v = h.map.vents[me.vent]; if (!v.box && R() < 0.5) h.useVent(me, pick(v.links)); h.onMessage(me.id, { k: 'unvent' }); } return; }
     const foe = this.visible.filter((p) => p.role === 'fake').sort((a, b) => dist(a.x, a.y, me.x, me.y) - dist(b.x, b.y, me.x, me.y))[0];
+    if (h.arena.running(me)) { if (!this.goal) this.pauseUntil = t + 0.2; return; }
+    if (foe && h.settings.mode === 'prop' && t > this.smokeAt && dist(foe.x, foe.y, me.x, me.y) < 5.5 && (me.moving || dist(foe.x, foe.y, me.x, me.y) < 2.6)) {
+      this.smokeAt = t + 0.5 + R();
+      if ((h.arena.state.smoke?.[me.id]?.[0] ?? 0) > 0 && R() < 0.35 + 0.5 * this.skill && h.arena.smoke(me)) {
+        const c = this.hideout(foe) || this.awayFrom(foe.x, foe.y); this.pauseUntil = 0; this.go({ k: 'flee', x: c[0], y: c[1] }, c[0], c[1]); if (R() < 0.6) h.arena.alt(me); return;
+      }
+    }
     if (foe && dist(foe.x, foe.y, me.x, me.y) < 11 && (this.goal?.k !== 'flee' || t > this.thinkAt)) {
       this.thinkAt = t + 1.1;
       const v = h.map.vents.find((q) => dist(q.x, q.y, me.x, me.y) < 2); if (v && (v.box || h.settings.mode === 'hide') && h.useVent(me, v.id)) { this.ventAt = t + 2 + R() * 3; this.goal = null; return; }

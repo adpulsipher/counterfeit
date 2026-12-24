@@ -22,6 +22,7 @@ export interface Settings {
   /** Hide and seek: trips through mouse holes. */ holes: number;
   /** Infection: seconds close by before the curse jumps, and how close. */ curse: number; spread: number;
   /** Prop Hunt: shape changes each toy gets. The highest value means no limit. */ morphs: number;
+  /** Prop Hunt: smoke grenades each toy gets, how long hunters are blind, and how long the thrower then stays frozen. */ smokes: number; blind: number; stuck: number;
   /** Midnight: seconds in a full battery, and how many spares lie about compared with normal. */ battery: number; cells: number;
   /** Boss Battle: giants, how much work it takes to stop them, and their speed. */ bosses: number; bossHp: number; bossSpeed: number;
   /** Double Trouble. */ crews: number;
@@ -33,7 +34,7 @@ export const DEFAULTS: Settings = {
   speed: 1, toyVision: 1, fakeVision: 1.4, killCd: 30, killRange: 1.9,
   meetings: 1, meetingCd: 15, discuss: 15, vote: 60, anonVotes: false, confirmEject: true,
   taskBar: 'always', visualTasks: true, common: 1, short: 3, long: 1, roundTime: 180, hideTime: 12, voice: 'near',
-  catchCd: 9, holes: 2, curse: 2.4, spread: 2.2, morphs: 10, battery: 55, cells: 1, bosses: 1, bossHp: 1, bossSpeed: 1, crews: 2, fuse: 15, passCd: 1.5, hp: 100, loot: 1, storm: 1, blocks: 2, second: true,
+  catchCd: 9, holes: 2, curse: 2.4, spread: 2.2, morphs: 10, smokes: 2, blind: 2, stuck: 10, battery: 55, cells: 1, bosses: 1, bossHp: 1, bossSpeed: 1, crews: 2, fuse: 15, passCd: 1.5, hp: 100, loot: 1, storm: 1, blocks: 2, second: true,
 };
 /** These belong to the lobby. Everything else belongs to the mode, and changes with it. */
 export const SHARED = ['map', 'mode', 'camera', 'part', 'bots', 'botSkill', 'voice'] as const;
@@ -50,7 +51,7 @@ export const RANGES: Partial<Record<keyof Settings, [number, number, number]>> =
   fakes: [1, 3, 1], bots: [0, 9, 1], botSkill: [0, 2, 1], speed: [0.75, 1.75, 0.25], toyVision: [0.5, 2, 0.25], fakeVision: [0.5, 2.5, 0.25],
   killCd: [10, 60, 5], killRange: [1.4, 2.8, 0.1], meetings: [0, 5, 1], meetingCd: [0, 60, 5], discuss: [0, 60, 5], vote: [15, 180, 15],
   common: [0, 2, 1], short: [0, 6, 1], long: [0, 3, 1], roundTime: [60, 600, 15], hideTime: [5, 45, 1],
-  catchCd: [2, 30, 1], holes: [0, 6, 1], curse: [1, 5, 0.2], spread: [1.6, 3.6, 0.2], morphs: [0, 10, 1], battery: [20, 120, 5], cells: [0, 2, 0.25], bosses: [1, 3, 1], bossHp: [0.4, 1.6, 0.1], bossSpeed: [0.8, 1.4, 0.1],
+  catchCd: [2, 30, 1], holes: [0, 6, 1], curse: [1, 5, 0.2], spread: [1.6, 3.6, 0.2], morphs: [0, 10, 1], smokes: [0, 5, 1], blind: [1, 5, 0.5], stuck: [0, 20, 1], battery: [20, 120, 5], cells: [0, 2, 0.25], bosses: [1, 3, 1], bossHp: [0.4, 1.6, 0.1], bossSpeed: [0.8, 1.4, 0.1],
   crews: [2, 4, 1], fuse: [6, 30, 1], passCd: [0.5, 5, 0.5], hp: [50, 200, 25], loot: [0.5, 2, 0.25], storm: [0.5, 3, 0.25], blocks: [0, 6, 1],
 };
 export function cleanSettings(s: any): Settings {
@@ -92,7 +93,7 @@ export type ToHost =
   | { k: 'hello'; name: string; cos: Cosmetics; uid: string } | { k: 'cos'; name: string; cos: Cosmetics }
   | { k: 'settings'; s: Partial<Settings> } | { k: 'start' } | { k: 'lobby' } | { k: 'kick'; id: string }
   | { k: 'mv'; x: number; y: number; a: number; m: number } | { k: 'kill'; id: string } | { k: 'report'; id: number } | { k: 'button' }
-  | { k: 'vent'; id: number } | { k: 'unvent' } | { k: 'poke'; i: number } | { k: 'alt' } | { k: 'br'; m: BrAct } | { k: 'task'; id: string; st: string } | { k: 'inspect'; on: boolean }
+  | { k: 'vent'; id: number } | { k: 'unvent' } | { k: 'poke'; i: number } | { k: 'alt' } | { k: 'smoke' } | { k: 'br'; m: BrAct } | { k: 'task'; id: string; st: string } | { k: 'inspect'; on: boolean }
   | { k: 'sab'; kind: SabKind } | { k: 'door'; room: string } | { k: 'fix'; i: number; on?: boolean } | { k: 'cams'; on: boolean } | { k: 'ride'; seat: number }
   | { k: 'vote'; who: string } | { k: 'chat'; text?: string; act?: Act } | { k: 'emote'; e: number } | { k: 'sig'; to: string; d: any } | { k: 'ping'; n: number } | { k: 'bye' };
 
@@ -104,7 +105,7 @@ export type FromHost =
   | Snap | { k: 'br'; ev: BrEvent }
   | { k: 'state'; arena?: ArenaState; phase: Phase; bar: number | null; sab: Sab | null; sabCd: number; doorCd: Record<string, number>; doors: string[]; bodies: Body[]; cams: number; seats: Record<number, string>; end: number; meetings: number; meetAt: number }
   | { k: 'tp'; x: number; y: number } | { k: 'role'; role: Role; fakes: string[] }
-  | { k: 'killed'; by: string; x: number; y: number } | { k: 'fx'; e: 'kill' | 'vent' | 'door' | 'turn' | 'convert' | 'pad' | 'poke' | 'goal'; x: number; y: number; id?: string; f?: string; n?: number }
+  | { k: 'killed'; by: string; x: number; y: number } | { k: 'fx'; e: 'kill' | 'vent' | 'door' | 'turn' | 'convert' | 'pad' | 'poke' | 'goal' | 'smoke'; x: number; y: number; id?: string; f?: string; n?: number }
   | { k: 'mytasks'; tasks: MyTask[] } | { k: 'meet'; m: Meeting } | { k: 'eject'; out: string | null; fake: boolean; tie: boolean; left: number; votes: Record<string, string[]>; until: number }
   | { k: 'chat'; id: string; text: string; ghost: boolean; t: number } | { k: 'typing'; id: string } | { k: 'claim'; id: string; act: Act } | { k: 'emote'; id: string; e: number; at?: number } | { k: 'sig'; from: string; d: any }
   | { k: 'over'; replay?:Replay; win: Role; why: string; roles: Record<string, Role>; reward: Reward; stats: Record<string, { tasks: number; kills: number; place?: number }> } | { k: 'pong'; n: number; t: number } | { k: 'note'; text: string };

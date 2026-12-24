@@ -28,10 +28,12 @@ export const MAX_HP = 100, MAX_ARMOUR = 100, MAX_KITS = 3, MAX_BLOCKS = 9, SLOTS
 export const GLIDE = 9, REGLIDE = 7, HEAL = 2.6, WALL_LIFE = 28;
 export const WALL_LEN = 2.5, WALL_HP = 100, BREAK_CD = 4, REACH = 1.9;
 export const CHEST_R = 0.5;
+/** Seconds until an ammo crate is full again. */
+export const CRATE_BACK = 30;
 
 export type LootKind = 'gun' | 'ammo' | 'arm' | 'kit' | 'block';
 export interface Loot { i: number; x: number; y: number; k: LootKind; g?: GunId; r?: number; m?: number; a?: AmmoId; n?: number }
-export interface Chest { i: number; x: number; y: number; r: number; open: boolean; gold?: boolean; /** When a delivery touches down. */ at?: number }
+export interface Chest { i: number; x: number; y: number; r: number; open: boolean; gold?: boolean; /** An ammo crate: fills up the guns you carry, then fills itself again. */ ammo?: boolean; /** When a delivery touches down. */ at?: number }
 export interface Wall { i: number; x: number; y: number; a: number; hp: number; by: string }
 /** The safe circle: it waits until t0, then slides and shrinks to the next one by t1. */
 export interface Zone { x: number; y: number; r: number; nx: number; ny: number; nr: number; t0: number; t1: number; dps: number; n: number }
@@ -41,7 +43,7 @@ export interface Kit { hp: number; ar: number; guns: (GunSlot | null)[]; cur: nu
 export type How = GunId | 'break' | 'storm';
 export type BrEvent =
   | { e: 'all'; loot: Loot[]; chests: Chest[]; walls: Wall[]; zone: Zone; land: number; hold: Record<string, GunId | ''>; left: number }
-  | { e: 'add'; loot: Loot[] } | { e: 'del'; i: number; id: string } | { e: 'chest'; i: number; id: string } | { e: 'crate'; c: Chest }
+  | { e: 'add'; loot: Loot[] } | { e: 'del'; i: number; id: string } | { e: 'chest'; i: number; id: string } | { e: 'crate'; c: Chest } | { e: 'refill'; i: number }
   | { e: 'wall'; w: Wall } | { e: 'wallhp'; i: number; hp: number }
   | { e: 'shot'; i: number; id: string; g: GunId; r: number; x: number; y: number; a: number[]; d: number[]; s: number }
   | { e: 'pop'; i: number; x: number; y: number; h: 0 | 1 } | { e: 'boom'; x: number; y: number; r: number }

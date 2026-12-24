@@ -65,6 +65,6 @@ export class RoyaleHud {
   }
   private map() {
     const g = this.app.game, b = g.br!; if (this.miniKey !== g.map.id) { this.miniKey = g.map.id; this.mini.innerHTML = plan(g.map, false, '', g.world) + '<svg></svg>'; const [a, o] = this.mini.children; o.setAttribute('viewBox', a.getAttribute('viewBox')!); }
-    const a = (g.a * 180) / Math.PI; let s = b.marks(0.8); const drop = b.air ? b.chests.filter((c) => !c.c.open && !c.c.gold).map((c) => `<rect x="${c.c.x - 0.7}" y="${c.c.y - 0.7}" width="1.4" height="1.4" rx=".3" fill="#ffd45e"/>`).join('') : ''; s += drop + `<path transform="translate(${g.x.toFixed(1)} ${g.y.toFixed(1)}) rotate(${a.toFixed(0)})" d="M3 0L-2 2.200L-1 0L-2-2.200Z" fill="#ffbf5e" stroke="#20122e" stroke-width=".6"/>`; this.mini.children[1].innerHTML = s;
+    const a = (g.a * 180) / Math.PI; let s = b.marks(0.8); const drop = b.air ? b.chests.filter((c) => !c.c.open && !c.c.gold && !c.c.ammo).map((c) => `<rect x="${c.c.x - 0.7}" y="${c.c.y - 0.7}" width="1.4" height="1.4" rx=".3" fill="#ffd45e"/>`).join('') : ''; s += drop + `<path transform="translate(${g.x.toFixed(1)} ${g.y.toFixed(1)}) rotate(${a.toFixed(0)})" d="M3 0L-2 2.200L-1 0L-2-2.200Z" fill="#ffbf5e" stroke="#20122e" stroke-width=".6"/>`; this.mini.children[1].innerHTML = s;
   }
 }

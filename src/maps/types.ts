@@ -6,7 +6,7 @@ export type WallStyle = 'blocks' | 'books' | 'crayons' | 'planks' | 'pegboard' |
 
 export interface RoomDef {
   id: string; name: string; poly: V2[]; floor: FloorStyle; tint: string; tint2?: string; wall?: WallStyle;
-  loot?:'rich'|'poor'; hall?: boolean; noDoors?: boolean; /** Other things people call it, for the bots. */ nick?: string;
+  loot?:'rich'|'poor'; /** The building inside a place, where most of its loot is. */ home?:V2[]; hall?: boolean; noDoors?: boolean; /** Other things people call it, for the bots. */ nick?: string;
 }
 export interface PropDef { k: string; x: number; y: number; r?: number; s?: number; c?: string }
 export interface Station { id: string; game: GameId; x: number; y: number; prop: string; r?: number }
@@ -19,9 +19,10 @@ export interface VentDef { id: number; x: number; y: number; links: number[]; bo
 export interface CamDef { name: string; x: number; y: number; h: number; tx: number; ty: number }
 export interface LampDef { x: number; y: number; r: number; c: string; i?: number }
 export interface FixPoint { x: number; y: number; r?: number }
-export interface Solid {poly:V2[]; height:number; look:'hedge'|'carton'|'tape'|'stream'; tall:boolean}
+export interface Solid {poly:V2[]; height:number; look:'hedge'|'carton'|'plank'|'brick'|'tape'|'stream'; tall:boolean; /** Paint along the top. */ c?:string}
 export interface MapDef {
   solids?:Solid[];
+  /** Slim beams over doors and windows, only for looks: two ends, a height and a colour. */ beams?:[number,number,number,number,number,string][];
   /** Stretches the wait between breaks on maps where toys are often alone. */ pace?: number;
   zone?: {id:import('./expansion').Destination; centers:V2[]; pads:{x:number;y:number;dest:FixPoint}[]; shine:string; half:number[][]; roofs:[number,number,number,number][]};
   /** Only for Toy Royale: the round length it suggests in seconds, and how far toys can see. */ royale?: { round: number; sight: number; exposed?:V2[] };

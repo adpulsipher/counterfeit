@@ -67,6 +67,7 @@ export class Host {
   }
   /** Can p see the point right now? Moonlit points are visible from further away. */
   sees(p: P, x: number, y: number) {
+    if (this.arena.blind(p)) return false;
     if(this.settings.mode==='midnight'&&!lit(p.x,p.y,p.a,x,y,this.arena.beam(p)))return false;
     let r = this.visionOf(p);
     if (this.map.moon && this.world.moonAt(x, y, this.gt) > 0.5) r = Math.max(r, 15);
@@ -229,9 +230,13 @@ export class Host {
         if (![m.x, m.y, m.a].every(Number.isFinite)) break;
         if (this.phase === 'lobby') { const d = Math.hypot(m.x, m.y); const k = d > 6.4 ? 6.4 / d : 1; p.x = m.x * k; p.y = m.y * k; p.a = m.a; p.moving = !!m.m; break; }
         if (!playing || p.vent >= 0) break;
-        const dt = Math.max(0.01, this.t - p.lastMv); p.lastMv = this.t; p.a = m.a; p.moving = !!m.m;
+        const dt = Math.max(0.01, this.t - p.lastMv); p.lastMv = this.t; const held = this.arena.stuck(p); if (!held) p.a = m.a; p.moving = !!m.m && !held;
         if (p.seat >= 0) { const q = this.world.seatPos(p.seat, this.gt); p.x = q.x; p.y = q.y; break; }
         if (p.role === 'fake' && s.mode !== 'classic' && this.t < this.playAt + grace(s.mode,s.hideTime)) break;
+        if (held && this.t > this.arena.state.smoke![p.id][1] + 0.25) { // locked as a shape, though a train or a turning wall can still push it. Steps already on their way still count.
+          [p.x, p.y] = this.world.move(p.x, p.y, 0, 0, this.gt, this.doorList());
+          if (dist(m.x, m.y, p.x, p.y) > 0.12) this.send(id, { k: 'tp', x: p.x, y: p.y }); break;
+        }
         // allow for lag, but refuse impossible jumps
         p.bank = Math.min(3.5, p.bank + (this.speedOf(p) * (p.alive ? 1.25 : 1.6) + 3) * dt);
         const d = dist(m.x, m.y, p.x, p.y);
@@ -244,9 +249,10 @@ export class Host {
       case 'kill': if (live) this.kill(p, m.id); break;
       case 'report': if (live) { const b = this.bodies.find((b) => b.id === m.id); if (b && dist(p.x, p.y, b.x, b.y) < 4.5 && p.vent < 0) this.callMeeting(p, b); } break;
       case 'button': if (live) this.pressButton(p); break;
-      case 'vent': if (live && !this.arena.br) this.useVent(p, m.id); break;
+      case 'vent': if (live && !this.arena.br && !this.arena.running(p) && !this.arena.stuck(p)) this.useVent(p, m.id); break;
       case 'poke': { const q = LOBBY.props[m.i | 0]; if (this.phase === 'lobby' && q && this.t > this.pokeAt && dist(p.x, p.y, q.x, q.y) < 2.6) { this.pokeAt = this.t + 0.25; this.all({ k: 'fx', e: 'poke', x: q.x, y: q.y, id: p.id, n: m.i | 0 }); } break; }
       case 'alt': if (live) this.arena.alt(p); break;
+      case 'smoke': if (live) this.arena.smoke(p); break;
       case 'br': if (live) this.arena.br?.act(p, m.m); break;
       case 'unvent': if (p.vent >= 0 && this.map.vents[p.vent].box) this.unbox(p); else if (p.vent >= 0) { p.vent = -1; this.all({ k: 'fx', e: 'vent', x: p.x, y: p.y }); this.witness('vent', p, p.x, p.y); } break;
       case 'task': if (playing) this.doTask(p, m.id, m.st); break;
@@ -255,7 +261,7 @@ export class Host {
       case 'door': if (playing && p.role === 'fake') this.closeDoor(m.room); break;
       case 'fix': if (live) this.fix(p, m.i | 0, !!m.on); break;
       case 'cams': p.cams = m.on && playing; this.stateDirty = true; break;
-      case 'ride': if (playing) this.ride(p, m.seat); break;
+      case 'ride': if (playing && !this.arena.running(p) && !this.arena.stuck(p)) this.ride(p, m.seat); break;
       case 'vote': this.vote(p, m.who); break;
       case 'chat': this.chat(p, m.text, m.act); break;
       case 'emote': if (this.t - p.lastEmote > 1) { p.lastEmote = this.t; this.emote(p, m.e | 0); } break;
@@ -273,7 +279,7 @@ export class Host {
   enemy(p:P,q:P){return combat(this.settings.mode)?this.arena.state.crew[p.id]!==this.arena.state.crew[q.id]:q.role==='toy';}
   kill(p: P, id: string, exposure=false): boolean {
     const v = this.players.get(id), s = this.settings;
-    if (!v || !v.alive || !v.playing || !p.alive || !this.enemy(p,v) || p.role !== 'fake' || p.vent >= 0 || v.vent >= 0 && s.mode !== 'hide' || this.t < p.kc || v.downUntil > this.t) return false;
+    if (!v || !v.alive || !v.playing || !p.alive || !this.enemy(p,v) || p.role !== 'fake' || p.vent >= 0 || v.vent >= 0 && s.mode !== 'hide' || this.t < p.kc || v.downUntil > this.t || this.arena.blind(p)) return false;
     if (this.arena.br) return this.arena.br.smash(p, v);
     if (dist(p.x, p.y, v.x, v.y) > (exposure?2.6:s.killRange * 1.35 + 0.4) || !this.world.los(p.x, p.y, v.x, v.y, this.gt, this.doorList())) return false;
     if(s.mode==='midnight'&&!this.sees(p,v.x,v.y))return false;

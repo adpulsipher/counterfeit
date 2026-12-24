@@ -1,7 +1,7 @@
 import type { Host, P } from './host';
 import type { RoomDef } from '../maps/types';
-import { clamp, dist, shuffle } from '../core/geom';
-import { AMMO, BREAK_CD, GLIDE, REGLIDE, GUNS, HEAL, MAX_ARMOUR, MAX_BLOCKS, MAX_KITS, REACH, SLOTS, WALL_HP, WALL_LIFE, cross, gunDmg, gunReload, pushOut, spreadOf, wallEnds, zoneAt, type AmmoId, type BrAct, type BrEvent, type Chest, type GunId, type How, type Kit, type Loot, type Wall, type Zone } from './guns';
+import { inPoly, clamp, dist, shuffle } from '../core/geom';
+import { AMMO, BREAK_CD, CRATE_BACK, GLIDE, REGLIDE, GUNS, HEAL, MAX_ARMOUR, MAX_BLOCKS, MAX_KITS, REACH, SLOTS, WALL_HP, WALL_LIFE, cross, gunDmg, gunReload, pushOut, spreadOf, wallEnds, zoneAt, type AmmoId, type BrAct, type BrEvent, type Chest, type GunId, type How, type Kit, type Loot, type Wall, type Zone } from './guns';
 import { RoyaleBot } from './royalebots';
 import { reach } from './reach';
 
@@ -10,7 +10,7 @@ const R = Math.random;
 export interface Pack extends Kit { next: number; dirty: boolean; by: P | null; byAt: number; hist: [number, number, number][]; place: number; shown: GunId | ''; hurtAt: number }
 interface Shot { i: number; by: P; g: GunId; r: number; x: number; y: number; dx: number; dy: number; gone: number; max: number; lag: number }
 /** Chances of each rarity: lying about, in a chest, in a special delivery. */
-const LUCK = { floor: [50, 30, 15, 5, 0], chest: [18, 34, 29, 15, 4], crate: [0, 0, 0, 55, 45] }, KINDS: [GunId, number][] = [['dart', 27], ['pop', 27], ['cork', 23], ['marble', 15], ['rocket', 8]];
+const LUCK = { floor: [10, 48, 29, 12, 1], chest: [8, 36, 32, 18, 6], crate: [0, 0, 0, 55, 45] }, KINDS: [GunId, number][] = [['dart', 27], ['pop', 27], ['cork', 23], ['marble', 15], ['rocket', 8]];
 const roll = <T>(l: [T, number][]): T => { let n = R() * l.reduce((a, q) => a + q[1], 0); for (const [v, w] of l) if ((n -= w) < 0) return v; return l[0][0]; };
 /** Each step of the storm: how long it waits and closes, as shares of the round, how small it gets, and what it costs each second. */
 const STORM: [number, number, number, number][] = [[0.16, 0.15, 0.56, 2], [0.12, 0.13, 0.3, 4], [0.09, 0.11, 0.13, 7], [0.06, 0.14, 0, 12]];
@@ -45,9 +45,9 @@ export class Royale {
 
   // ---------- stocking the map ----------
   private spot(r: RoomDef, clear: number): [number, number] | null {
-    const w = this.h.world, poly = r.poly, xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const w = this.h.world, poly = r.home && R() < 0.75 ? r.home : r.poly, xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     for (let i = 0; i < 40; i++) {
-      const x = x0 + R() * (x1 - x0), y = y0 + R() * (y1 - y0); if (this.h.map.royale?.exposed&&Math.hypot(x/21,y/13)<1 || !w.walkable(x, y) || w.roomAt(x, y) !== r) continue;
+      const x = x0 + R() * (x1 - x0), y = y0 + R() * (y1 - y0); if (this.h.map.royale?.exposed&&inPoly(this.h.map.royale.exposed, x, y) || !w.walkable(x, y) || w.roomAt(x, y) !== r) continue;
       let ok = true; for (let a = 0; a < 8 && ok; a++) ok = w.walkable(x + Math.cos(a * 0.785) * clear, y + Math.sin(a * 0.785) * clear);
       if (!ok) continue; for (const l of this.loot.values()) if (dist(l.x, l.y, x, y) < 1.3) { ok = false; break; } for (const c of this.chests) if (dist(c.x, c.y, x, y) < 2.6) { ok = false; break; }
       if (ok) return [+x.toFixed(2), +y.toFixed(2)];
@@ -57,16 +57,26 @@ export class Royale {
   private gun(luck: keyof typeof LUCK, g = roll(KINDS)): Omit<Loot, 'i' | 'x' | 'y'> { return { k: 'gun', g, r: roll(LUCK[luck].map((n, i) => [i, n] as [number, number])), m: GUNS[g].mag }; }
   private ammo(a: AmmoId, k = 1): Omit<Loot, 'i' | 'x' | 'y'> { return { k: 'ammo', a, n: Math.ceil(AMMO[a].n * k) }; }
   private put(x: number, y: number, o: Omit<Loot, 'i' | 'x' | 'y'>) { const l: Loot = { i: ++this.n, x: +x.toFixed(2), y: +y.toFixed(2), ...o }; this.loot.set(l.i, l); return l; }
+  private refill = new Map<Chest, number>();
+  /** The ammo worth handing somebody: for every gun they carry, or the common kinds if they have none yet. */
+  private needs(p: P, share = 1): AmmoId[] { const k = this.pack(p), a = [...new Set(k.guns.filter((g) => g).map((g) => GUNS[g!.g].ammo))]; return (a.length ? a : (['darts', 'corks'] as AmmoId[])).filter((q) => k.ammo[q] < AMMO[q].max * share); }
+  private restock(p: P, c: Chest): boolean {
+    const k = this.pack(p), list = this.needs(p); if (!list.length) { this.h.send(p.id, { k: 'note', text: 'Your ammo is already full.' }); return false; }
+    for (const a of list) k.ammo[a] = Math.min(AMMO[a].max, k.ammo[a] + Math.ceil(AMMO[a].n * 1.5)); c.open = true; k.dirty = true; this.refill.set(c, this.h.t + CRATE_BACK); this.tally.ammo = (this.tally.ammo || 0) + 1;
+    this.all({ e: 'chest', i: c.i, id: p.id }); if (k.guns[k.cur]?.m === 0) this.reload(p); return true;
+  }
   private stock() {
     const lots = (n: number) => Math.floor(n * this.h.settings.loot + R()); // the host can ask for more or less
     for (const r of this.h.map.rooms) if (!r.hall || this.h.map.royale&&r===this.h.map.rooms[0]) {
       const p = r.poly; let area = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; area += p[i][0] * q[1] - q[0] * p[i][1]; } area = Math.abs(area) / 2;
-      const big=this.h.map.royale, count=r.hall?(this.h.map.id==='cardboard'?3:5):r.loot==='rich'?4:r.loot==='poor'?1:area>=340?3:2;
+      const big=this.h.map.royale, count=r.hall?(this.h.map.id==='cardboard'?3:5):r.loot==='rich'?5:r.loot==='poor'?2:area>=340?4:3;
       for (let i = 0, n = lots(big?count:1 + (R() < area / 260 ? 1 : 0)); i < n; i++) { const s = this.spot(r, 1.05); if (s) this.chests.push({ i: ++this.n, x: s[0], y: s[1], r: R() * 6.28, open: false }); }
-      for (let i = 0, n = lots(big?(r.hall?9:count+1):2 + (R() < area / 220 ? 1 : 0)); i < n; i++) {
+      // Ammo crates everywhere, and never fewer because the host turned loot down.
+      for (let i = 0, n = Math.max(1, Math.round((big ? (r.hall ? 14 : 3) : area > 130 ? 2 : 1) * Math.max(1, this.h.settings.loot))); i < n; i++) { const s = this.spot(r, 1.05); if (s) this.chests.push({ i: ++this.n, x: s[0], y: s[1], r: R() * 6.28, open: false, ammo: true }); }
+      for (let i = 0, n = lots(big?(r.hall?8:3):1 + (R() < area / 220 ? 1 : 0)); i < n; i++) {
         const s = this.spot(r, 0.5); if (!s) continue; const u = R();
-        if (u < 0.4) { const g = this.gun('floor'); this.put(...s, g); this.around(s[0], s[1], [this.ammo(GUNS[g.g!].ammo, 0.7)]); }
-        else this.put(...s, u < 0.66 ? { k: 'arm', n: 25 } : u < 0.78 ? { k: 'kit', n: 1 } : u < 0.88 ? { k: 'block', n: 2 } : this.ammo('darts'));
+        if (u < 0.17) { const g = this.gun('floor'); this.put(...s, g); this.around(s[0], s[1], [this.ammo(GUNS[g.g!].ammo)]); }
+        else this.put(...s, u < 0.52 ? { k: 'arm', n: 25 } : u < 0.76 ? { k: 'kit', n: 1 } : u < 0.93 ? { k: 'block', n: 2 } : this.ammo('darts'));
       }
     }
   }
@@ -125,8 +135,8 @@ export class Royale {
   private drop(q: Wall) { q.hp = 0; this.walls = this.walls.filter((v) => v !== q); this.wallEnd.delete(q.i); this.all({ e: 'wallhp', i: q.i, hp: 0 }); }
   private dent(q: Wall, n: number) { q.hp -= n; if (q.hp <= 0) this.drop(q); else this.all({ e: 'wallhp', i: q.i, hp: Math.round(q.hp) }); }
   open(p: P, i: number): boolean {
-    const c = this.chests.find((q) => q.i === i), t = this.h.t; if (!c || c.open || (c.at ?? 0) > t || dist(c.x, c.y, p.x, p.y) > 2.4 || !this.h.world.los(p.x, p.y, c.x, c.y, this.h.gt)) return false; c.open = true; this.tally[c.gold ? 'crate' : 'chest'] = (this.tally[c.gold ? 'crate' : 'chest'] || 0) + 1;
-    const g = this.gun(c.gold ? 'crate' : 'chest'), a = this.ammo(GUNS[g.g!].ammo, c.gold ? 1.6 : 1), u = R();
+    const c = this.chests.find((q) => q.i === i), t = this.h.t; if (!c || c.open || (c.at ?? 0) > t || dist(c.x, c.y, p.x, p.y) > 2.4 || !this.h.world.los(p.x, p.y, c.x, c.y, this.h.gt)) return false; if (c.ammo) return this.restock(p, c); c.open = true; this.tally[c.gold ? 'crate' : 'chest'] = (this.tally[c.gold ? 'crate' : 'chest'] || 0) + 1;
+    const g = this.gun(c.gold ? 'crate' : 'chest'), a = this.ammo(GUNS[g.g!].ammo, c.gold ? 1.8 : 1.3), u = R();
     const l = c.gold ? [g, a, this.gun('crate'), { k: 'arm' as const, n: 100 }, { k: 'kit' as const, n: 2 }] : [g, a, { k: 'arm' as const, n: u < 0.4 ? 50 : 25 }, ...(R() < 0.7 ? [R() < 0.55 ? { k: 'kit' as const, n: 1 } : { k: 'block' as const, n: 3 }] : [])];
     this.all({ e: 'chest', i, id: p.id }); this.all({ e: 'add', loot: this.around(c.x, c.y, l) }); return true;
   }
@@ -155,7 +165,7 @@ export class Royale {
   }
   private out(v: P, by: P | null, how: How) {
     const h = this.h, k = this.pack(v); if (!v.alive) return; const again = this.spare(k); k.place = h.alive().length; if (k.place <= 1 && !again) { k.hp = 1; k.place = 0; return; } // the last toy standing cannot fall
-    const l: Omit<Loot, 'i' | 'x' | 'y'>[] = k.guns.filter((g) => g).map((g) => ({ k: 'gun', g: g!.g, r: g!.r, m: g!.m })); for (const a in k.ammo) if (k.ammo[a as AmmoId] > 0) l.push({ k: 'ammo', a: a as AmmoId, n: k.ammo[a as AmmoId] }); if (k.kits) l.push({ k: 'kit', n: k.kits }); if (k.blocks) l.push({ k: 'block', n: k.blocks });
+    const l: Omit<Loot, 'i' | 'x' | 'y'>[] = k.guns.filter((g) => g && g.r > 0).map((g) => ({ k: 'gun', g: g!.g, r: g!.r, m: g!.m })); for (const a in k.ammo) if (k.ammo[a as AmmoId] > 0) l.push({ k: 'ammo', a: a as AmmoId, n: k.ammo[a as AmmoId] }); if (k.kits) l.push({ k: 'kit', n: k.kits }); if (k.blocks) l.push({ k: 'block', n: k.blocks });
     k.guns = k.guns.map(() => null); k.rl = k.heal = null; if (!again) h.fall(v, by, how === 'break'); else { if (by) by.kills++; h.arena.replay.events.push([Math.round(h.gt), by?.id || v.id, v.id]); h.all({ k: 'fx', e: 'kill', x: v.x, y: v.y, id: v.id, f: how === 'break' ? by?.cos.finisher : undefined }); } if (l.length) this.all({ e: 'add', loot: this.around(v.x, v.y, l) }); this.all({ e: 'out', id: v.id, by: by?.id || '', how, left: h.alive().length, back: again }); if (again) { Object.assign(k, { spare: false, air: true, land: h.t + REGLIDE, hp: h.settings.hp, ar: 0, kits: 0, blocks: h.settings.blocks, cur: 0, ammo: { darts: 0, corks: 0, marbles: 0, rockets: 0 }, hist: [], by: null, place: 0, dirty: true }); h.dropSeat(v); v.vent = -1; this.bots.get(v)?.again(); this.tally.spring = (this.tally.spring || 0) + 1; } this.tally['out ' + how] = (this.tally['out ' + how] || 0) + 1;
   }
   /** Where a toy was a moment ago, so people hit what they saw on their own screen. */
@@ -190,8 +200,12 @@ export class Royale {
       k.hist.push([t, p.x, p.y]); while (k.hist.length > 2 && k.hist[1][0] < t - 0.6) k.hist.shift();
       const s = k.guns[k.cur]; if (k.rl && t >= k.rl[1]) { if (s) { const a = GUNS[s.g].ammo, n = Math.min(GUNS[s.g].mag - s.m, k.ammo[a]); s.m += n; k.ammo[a] -= n; } k.rl = null; k.dirty = true; } else if (s && s.m <= 0 && !k.rl && !k.heal && k.ammo[GUNS[s.g].ammo] > 0) this.reload(p);
       if (k.heal && t >= k.heal[1]) { k.heal = null; k.kits--; k.hp = Math.min(h.settings.hp, k.hp + 50); k.dirty = true; }
+      if (k.guns.some(Boolean) && k.guns.every((q) => !q || (q.m <= 0 && k.ammo[GUNS[q.g].ammo] <= 0))) this.tally.dry = (this.tally.dry || 0) + dt;
+      // walking up to an ammo crate is enough when your guns are running low
+      if (p.vent < 0 && k.guns.some(Boolean)) for (const c of this.chests) if (c.ammo && !c.open && dist(c.x, c.y, p.x, p.y) < 1.3 && this.needs(p, 0.6).length) this.open(p, c.i);
       if (p.vent < 0) for (const l of this.loot.values()) if (Math.abs(l.x - p.x) < 1.15 && Math.abs(l.y - p.y) < 1.15 && this.wants(p, l)) this.take(p, l);
     }
+    for (const [c, at] of this.refill) if (t >= at) { this.refill.delete(c); c.open = false; this.all({ e: 'refill', i: c.i }); }
     this.fly(dt); for (const q of [...this.walls]) if (t > (this.wallEnd.get(q.i) ?? 0)) this.drop(q);
     if (t >= this.stormAt && t > this.landBy) { this.stormAt = t + 1; const z = zoneAt(this.zone, t); for (const p of h.alive().sort((a, b) => dist(b.x, b.y, z.x, z.y) - dist(a.x, a.y, z.x, z.y))) if (dist(p.x, p.y, z.x, z.y) > z.r) this.wound(p, this.zone.dps, null, 'storm', z.x, z.y); }
     for (const [p, k] of this.packs) { const g = this.held(p); if (g !== k.shown) { k.shown = g; this.all({ e: 'hold', id: p.id, g }); } if (k.dirty) this.sendKit(p); }

@@ -6,7 +6,7 @@ export const MODES = {
   hide: ['Hide and seek','Survive until morning. Finish tasks to shorten the night.'],
   recall: ['Recall','Every toy that gets caught joins the hunters.'],
   infection: ['Infection','Infected toys spread a short-range curse. Break contact before it takes hold.'],
-  prop: ['Prop Hunt','Stand still and you become a piece of the room’s furniture. Swap shapes, but watch out: seekers can still catch you up close.'],
+  prop: ['Prop Hunt','Stand still and you become a piece of the room’s furniture. If a hunter is on to you, throw smoke and run. When it clears you freeze as your shape for a while.'],
   royale: ['Toy Royale','Glide in, open chests for toy guns and armour, and outrun the storm. Last toy standing wins.'],
   potato: ['Hot Potato','Pass the fuse with Break. Whoever holds it when time runs out explodes.'],
   double: ['Double Trouble','Rival counterfeit crews. Break the others before they break yours.'],
@@ -21,7 +21,12 @@ export interface ArenaState { fuse:number; holder:string; power:number; crew:Rec
   /** Midnight: charge from 0 to 1, when it was measured, and whether the flashlight is on. */
   bat?:Record<string,[number,number,number]>; cells?:[number,number][];
   /** Prop Hunt: which piece of furniture each toy turns into. */
-  shape?:Record<string,number> }
+  shape?:Record<string,number>;
+  /** Prop Hunt: smoke left, when the last one clears, and when its thrower can move again. */
+  smoke?:Record<string,[number,number,number]>;
+  /** Prop Hunt: when each hunter caught in smoke can see again. */ blind?:Record<string,number> }
+/** How close a hunter must be for smoke to reach them. */
+export const SMOKE_REACH=12;
 /** Double Trouble's crews, in order. */
 export const CREWS:[string,number][]=[['Red',0xff4e69],['Blue',0x44dfff],['Green',0x7dff6a],['Yellow',0xffd84a]];
 /** Seconds a full battery lasts, unless the host changed it. */

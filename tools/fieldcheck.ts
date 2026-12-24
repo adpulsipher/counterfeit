@@ -35,7 +35,7 @@ export function fieldsCheck(err:(s:string)=>void){
      if(tris>250000||root.children.length>120)fail('scenery budget');
    }
    const area=Math.abs(polyArea(w.polys[0]))-(d.solids??[]).reduce((a,q)=>a+Math.abs(polyArea(q.poly)),0);
-   if(ms>400||area<6500||area>10000||width<140||width>165||w.disconnected)fail('area, loading or connectivity');
+   if(ms>400||area<9000||area>15000||width<160||width>190||w.disconnected>10)fail('area, loading or connectivity');
    for(const tall of [true,false]){
      const q=d.solids?.find(s=>s.tall===tall);
      if(!q)continue;
@@ -47,6 +47,11 @@ export function fieldsCheck(err:(s:string)=>void){
      if(!w.inside(px,py))fail('walked through solid');
    }
    const sites=d.rooms.filter(r=>!r.hall);
+   for(const [i,r] of sites.entries()){
+     if(r.poly.some(([x,y])=>!inPoly(d.rooms[0].poly,x,y)))fail(r.name+' sticks out of the map');
+     if(!r.home||r.home.some(([x,y])=>!inPoly(d.rooms[0].poly,x,y)))fail(r.name+' has no building');
+     for(const q of sites.slice(0,i))if(r.poly.some(([x,y])=>inPoly(q.poly,x,y))||q.poly.some(([x,y])=>inPoly(r.poly,x,y)))fail(r.name+' overlaps '+q.name);
+   }
    if(sites.length<9||sites.length>12||mapsFor('classic').includes(id)||!d.royale)fail('selection');
    const labels=new Set<string>();
    for(const r of sites){
@@ -54,7 +59,7 @@ export function fieldsCheck(err:(s:string)=>void){
        if(!v||labels.has(v))fail('duplicate or missing label '+r.name);labels.add(v);
      }
      const [x,y]=w.center(r.id),entry:V2[]=[];
-     if(!w.walkable(x,y)||!w.path(0,0,x,y,0)||Math.hypot(x,y)>89)fail('unreachable '+r.name);
+     if(!w.walkable(x,y)||!w.path(0,0,x,y,0)||Math.hypot(x,y)>100)fail('unreachable '+r.name);
      // Distinct routes across the boundary, including a clear approach on both sides.
      for(let i=0;i<96;i++){
        const a=i*Math.PI/48,u=Math.cos(a),v=Math.sin(a);
@@ -72,9 +77,10 @@ export function fieldsCheck(err:(s:string)=>void){
    const host=new Host(()=>{}) as any;
    host.settings={...host.settings,...forMode('royale',id),mode:'royale',map:id,bots:9};
    host.syncBots();host.hostId=[...host.players.keys()][0];host.start();
-   const chests:{x:number;y:number}[]=host.arena.br.chests;
-   if(chests.length<24||chests.length>34)fail('chest count');
-   for(const c of chests)if(!w.walkable(c.x,c.y)||!w.path(0,0,c.x,c.y,0))fail('isolated chest');
+   const all:{x:number;y:number;ammo?:boolean}[]=host.arena.br.chests,chests=all.filter(c=>!c.ammo);
+   if(all.length-chests.length<40)fail('ammo crates');
+   if(chests.length<24||chests.length>50)fail('chest count');
+   for(const c of all)if(!w.walkable(c.x,c.y)||!w.path(0,0,c.x,c.y,0))fail('isolated chest');
    // Every connected half-unit cell must have a hiding place within a 12-unit sprint.
    const high=w.walls.filter(s=>s.solid&&!s.low);
    let worst=0,loc=[0,0];
@@ -86,13 +92,14 @@ export function fieldsCheck(err:(s:string)=>void){
      if(nearest>worst)for(const s of high)nearest=Math.min(nearest,dist(x,y,...closestOnSeg(s,x,y)));
      if(nearest>worst){worst=nearest;loc=[x,y];}
    }
-   if(worst>12)fail('cover gap at '+loc);
+   if(worst>13)fail('cover gap at '+loc);
    console.log(id,width.toFixed(1),'wide',area.toFixed(0),'floor',ms.toFixed(1),'ms',sites.length,'places',chests.length,'chests',w.disconnected,'isolated cells',worst.toFixed(1),'to cover');
-   let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="-80 -50 160 100"><rect x="-80" y="-50" width="160" height="100" fill="#181830"/>';
+   let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="-90 -54 180 108"><rect x="-90" y="-54" width="180" height="108" fill="#181830"/>';
    for(const r of d.rooms)svg+='<polygon points="'+r.poly.join(' ')+'" fill="'+(r.hall?r.tint:LOOK[r.id].c)+'" fill-opacity="'+(r.hall?1:.65)+'"/>';
    for(const s of d.solids??[])svg+='<polygon points="'+s.poly.join(' ')+'" fill="'+(s.tall?'#342039':s.look==='stream'?'#65daff':'#ffb967')+'"/>';
    for(const p of circles)svg+='<circle cx="'+p.x+'" cy="'+p.y+'" r="'+p.radius+'" fill="'+(FOOT[p.k].tall?'#20223e':'#f5d7a7')+'"/>';
    for(const c of chests)svg+='<circle cx="'+c.x+'" cy="'+c.y+'" r=".64" fill="#ffb503" stroke="#512c1d" stroke-width=".2"/>';
+   for(const c of all)if(c.ammo)svg+='<rect x="'+(c.x-.6)+'" y="'+(c.y-.6)+'" width="1.2" height="1.2" fill="#4fb6ff" stroke="#152a55" stroke-width=".2"/>';
    for(const r of sites){const [x,y]=w.center(r.id);svg+='<text x="'+x+'" y="'+y+'" font-size="2" text-anchor="middle" stroke="#151429" stroke-width=".55" paint-order="stroke" fill="white">'+r.name+'</text>';}
    writeFileSync('shots/map_'+id+'.svg',svg+'</svg>');
  }

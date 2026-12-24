@@ -17,7 +17,8 @@ export function scenery(d:MapDef,hi:boolean,material:T.Material){
     const shape=new T.Shape(s.poly.map(([u,v])=>new T.Vector2(u-x,z-v)));
     const water=s.look==='stream',hedge=s.look==='hedge',h=s.height;
     const g=chunk(x,z);
-    g.flat(shape,h,0,.013,0,water?'#34aad2':hedge?'#316640':s.look==='tape'?'#ca8752':'#d8a773',{rx:-Math.PI/2,gloss:water?.95:.21});
+    g.flat(shape,h,0,.013,0,water?'#34aad2':hedge?'#316640':s.look==='tape'?'#ca8752':s.look==='plank'?'#c08a58':s.look==='brick'?'#d5e6f3':'#d8a773',{rx:-Math.PI/2,gloss:water?.95:.21});
+    if(s.c)g.flat(shape,.1,0,h,0,s.c,{rx:-Math.PI/2,gloss:.3}); // painted tops, so rooms read from above
     if(!hi)continue;
     // Edge trim follows the polygon, even on diagonally cut pieces.
     for(let i=0;i<s.poly.length;i++){
@@ -28,6 +29,11 @@ export function scenery(d:MapDef,hi:boolean,material:T.Material){
         for(let j=1;j<L;j+=1.67)g.box(.61,.014,.076,j-L/2,h+.04,0,blue,{glow:.45});
       }else if(hedge){
         for(let j=.6;j<L;j+=1.18)g.sph(.64,j-L/2,h,-.04,'#5e9851',{seg:7,sy:.73});
+      }else if(s.look==='plank'){
+        for(let y=.62;y<h-.2;y+=.68)g.box(L,.045,.05,0,y,0,'#8d5f3c');
+        if(h>2)g.box(L,.2,.09,0,h-.22,0,cream);
+      }else if(s.look==='brick'){
+        for(let y=.1,n=0;y<h-.35;y+=.86,n++)for(let j=n%2?1.3:.35;j<L-.5;j+=2.3)g.box(Math.min(1.7,L-j),.66,.07,j-L/2+.5,y,0,n%2?'#eef7ff':'#c3d9ec');
       }else{
         g.box(L,.19,.072,0,h-.24,0,cream);
         for(let j=1;j<L-.5;j+=2.08){
@@ -36,6 +42,10 @@ export function scenery(d:MapDef,hi:boolean,material:T.Material){
         }
       }
     }
+  }
+  for(const [x,z,u,v,h,c] of d.beams??[]){
+    const L=Math.hypot(u-x,v-z);
+    chunk((x+u)/2,(z+v)/2).at((x+u)/2,0,(z+v)/2,-Math.atan2(v-z,u-x)).box(L+.1,.2,.3,0,h-.1,0,c);
   }
   const snow=d.id==='snowglobe',yard=d.id==='backyard',bounds=d.rooms[0].poly;
   bounds.forEach(([x,z],i)=>{

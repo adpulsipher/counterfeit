@@ -50,6 +50,12 @@ export function chestModel(gold: boolean): Geo {
 export function lidModel(gold: boolean): Geo {
   const a = gold ? '#ffcf4a' : '#a864bd', b = gold ? '#fff0b8' : GOLD, g = new Geo(); g.add(new THREE.CylinderGeometry(0.36, 0.36, 1.05, 16, 1, false, 0, PI), 0, 0, 0.36, a, { rz: PI / 2, ry: 0, gloss: 0.6 }); for (const x of [-0.4, 0.4]) g.add(new THREE.CylinderGeometry(0.385, 0.385, 0.12, 16, 1, false, 0, PI), x, 0, 0.36, b, { rz: PI / 2, gloss: 0.8 }); g.box(0.2, 0.2, 0.08, 0, -0.08, 0.73, b, { glow: 0.6 }); return g;
 }
+/** An ammo crate: a blue box with darts standing in it, and a flat lid. */
+export function ammoModel(): Geo {
+  const g = new Geo(); g.box(1, 0.5, 0.7, 0, 0, 0, '#2f74c9', { gloss: 0.5 }).box(1.04, 0.1, 0.74, 0, 0.08, 0, CREAM).box(1.04, 0.07, 0.74, 0, 0.42, 0, CREAM).box(0.86, 0.02, 0.56, 0, 0.485, 0, '#16264d');
+  for (const x of [-0.24, 0, 0.24]) for (const z of [-0.375, 0.375]) g.box(0.1, 0.2, 0.03, x, 0.2, z, '#ff9a3c', { glow: 0.5 }); return g;
+}
+export function ammoLid(): Geo { return new Geo().box(1.06, 0.1, 0.76, 0, 0, 0.36, '#4fb6ff', { gloss: 0.6 }).box(0.14, 0.04, 0.46, -0.26, 0.1, 0.36, '#ff9a3c', { glow: 0.6 }).box(0.14, 0.04, 0.46, 0, 0.1, 0.36, '#ff9a3c', { glow: 0.6 }).box(0.14, 0.04, 0.46, 0.26, 0.1, 0.36, '#ff9a3c', { glow: 0.6 }); }
 export function parasol(c: string): Geo {
   const g = new Geo(); for (let i = 0; i < 8; i++) g.add(new THREE.SphereGeometry(1.15, 4, 5, (i / 8) * PI * 2, PI / 4, 0, PI * 0.42), 0, 0, 0, i % 2 ? '#fff4e2' : c, { sy: 0.62, gloss: 0.5 }).add(new THREE.SphereGeometry(1.13, 4, 5, (i / 8) * PI * 2, PI / 4, 0, PI * 0.42).scale(-1, 1, 1), 0, 0, 0, i % 2 ? '#d9c8b4' : c, { sy: 0.6 }); return g.rod(0.03, 1.25, 0, 0.12, 0, WOOD).sph(0.07, 0, 0.75, 0, GOLD, G);
 }

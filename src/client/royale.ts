@@ -4,7 +4,7 @@ import type { World } from '../core/world';
 import { clamp, dist, angLerp } from '../core/geom';
 import { GUNS, MAX_HP, RARE, REACH, SLOTS, AMMO, cross, pushOut, spreadOf, wallEnds, zoneAt, type BrAct, type BrEvent, type Chest, type GunId, type How, type Kit, type Loot, type Wall, type Zone } from '../sim/guns';
 import { reach } from '../sim/reach';
-import { chestModel, gunModel, lidModel, lootColor, lootKey, lootModel, parasol, stormFloor, stormWall, wallModel } from '../render/arsenal';
+import { ammoLid, ammoModel, chestModel, gunModel, lidModel, lootColor, lootKey, lootModel, parasol, stormFloor, stormWall, wallModel } from '../render/arsenal';
 import type { Geo } from '../render/geo';
 import { toyMat } from '../render/materials';
 import { COLORS } from '../data/items';
@@ -93,7 +93,7 @@ export class RoyaleView {
   private add(l: Loot, from?: [number, number]) { if (this.loot.has(l.i)) return; const m = new THREE.Mesh(this.model(l), toyMat()); m.position.set(l.x, 0, l.y); m.rotation.y = l.i * 1.7; this.root.add(m); this.loot.set(l.i, { l, m, born: from ? this.g.now : -9, fx: from?.[0] ?? l.x, fy: from?.[1] ?? l.y, see: false }); }
   private model(l: Loot) { const above = !this.g.first; return geo(lootKey(l) + above, () => lootModel(l, above)); }
   private addChest(c: Chest) {
-    const g = new THREE.Group(), gold = !!c.gold, b = new THREE.Mesh(geo('chest' + gold, () => chestModel(gold)), toyMat()), lid = new THREE.Mesh(geo('lid' + gold, () => lidModel(gold)), toyMat()); lid.position.set(0, 0.5, -0.36); g.add(b, lid); g.position.set(c.x, 0, c.y); g.rotation.y = c.r; const box: Box = { c, g, lid, open: c.open ? 1 : 0, down: (c.at ?? 0) <= this.g.now, see: false };
+    const g = new THREE.Group(), gold = !!c.gold, kind = c.ammo ? 'ammo' : gold, b = new THREE.Mesh(geo('chest' + kind, () => (c.ammo ? ammoModel() : chestModel(gold))), toyMat()), lid = new THREE.Mesh(geo('lid' + kind, () => (c.ammo ? ammoLid() : lidModel(gold))), toyMat()); lid.position.set(0, 0.5, -0.36); g.add(b, lid); g.position.set(c.x, 0, c.y); g.rotation.y = c.r; const box: Box = { c, g, lid, open: c.open ? 1 : 0, down: (c.at ?? 0) <= this.g.now, see: false };
     if (gold) { box.sail = new THREE.Mesh(geo('sailgold', () => parasol('#ffb92e')), toyMat()); box.sail.position.y = 2.1; box.sail.scale.setScalar(1.35); g.add(box.sail); } this.root.add(g); this.chests.push(box);
   }
   private addWall(w: Wall, born: number) { const m = new THREE.Mesh(geo('wall' + (w.hp < 60), () => wallModel(w.hp < 60)), toyMat()); m.position.set(w.x, 0, w.y); m.rotation.y = -w.a; this.root.add(m); this.walls.push({ w, m, born }); }
@@ -104,9 +104,10 @@ export class RoyaleView {
     const g = this.g, fx = g.e.fx, t = g.now;
     switch (m.e) {
       case 'all': for (const q of this.loot.values()) q.m.removeFromParent(); for (const q of this.chests) q.g.removeFromParent(); for (const q of this.walls) q.m.removeFromParent(); this.loot.clear(); this.chests = []; this.walls = []; m.loot.forEach((l) => this.add(l)); m.chests.forEach((c) => this.addChest(c)); m.walls.forEach((w) => this.addWall(w, -9)); this.zone = m.zone; this.lastZone = m.zone.n; this.land = m.land; this.hold = { ...m.hold }; this.left = m.left; break;
-      case 'add': { const f = this.chests.find((c) => c.c.open && m.loot[0] && dist(c.c.x, c.c.y, m.loot[0].x, m.loot[0].y) < 2.2); const cx = m.loot.reduce((a, l) => a + l.x, 0) / (m.loot.length || 1), cy = m.loot.reduce((a, l) => a + l.y, 0) / (m.loot.length || 1); for (const l of m.loot) this.add(l, f ? [f.c.x, f.c.y] : [cx, cy]); break; }
+      case 'add': { const f = this.chests.find((c) => c.c.open && !c.c.ammo && m.loot[0] && dist(c.c.x, c.c.y, m.loot[0].x, m.loot[0].y) < 2.2); const cx = m.loot.reduce((a, l) => a + l.x, 0) / (m.loot.length || 1), cy = m.loot.reduce((a, l) => a + l.y, 0) / (m.loot.length || 1); for (const l of m.loot) this.add(l, f ? [f.c.x, f.c.y] : [cx, cy]); break; }
       case 'del': { const q = this.loot.get(m.i); if (!q) break; q.m.removeFromParent(); this.loot.delete(m.i); if (m.id === g.me) { q.l.k === 'gun' ? sfx.reload() : sfx.pick(); for (let i = 0; i < 5; i++) fx.add('star', q.l.x + (Math.random() - 0.5) * 0.7, 0.5, q.l.y + (Math.random() - 0.5) * 0.7, lootColor(q.l), { vy: 2, max: 0.6, s: g.first ? 0.1 : 0.24 }); } break; }
       case 'chest': { const q = this.chests.find((c) => c.c.i === m.i); if (!q) break; q.c.open = true; if (this.vol(q.c.x, q.c.y, 13) > 0) { sfx.chest(!!q.c.gold); if (g.sees(q.c.x, q.c.y)) { for (let i = 0; i < (q.c.gold ? 26 : 12); i++) { const a = Math.random() * 6.28, v = 0.8 + Math.random() * 1.6; fx.add(i % 3 ? 'star' : 'spark', q.c.x, 0.7, q.c.y, q.c.gold ? '#ffd45e' : '#ffe9a0', { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 2.4 + Math.random() * 2, g: 6, max: 0.9, s: g.first ? 0.13 : 0.28 }); } } } break; }
+      case 'refill': { const q = this.chests.find((c) => c.c.i === m.i); if (q) q.c.open = false; break; }
       case 'crate': this.addChest(m.c); this.say(`Special delivery landing in ${this.room(m.c.x, m.c.y)}`); sfx.chest(true); break;
       case 'wall': this.addWall(m.w, t); if (this.vol(m.w.x, m.w.y) > 0.2) sfx.build(); break;
       case 'wallhp': { const i = this.walls.findIndex((q) => q.w.i === m.i), q = this.walls[i]; if (!q) break; q.w.hp = m.hp; if (m.hp <= 0) { q.m.removeFromParent(); this.walls.splice(i, 1); if (g.sees(q.w.x, q.w.y)) { for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, v = 1 + Math.random() * 2.5; fx.add('button', q.w.x, 0.6 + Math.random(), q.w.y, ['#d9433b', '#3f7fb8', '#e0a82e', '#2fa39a'][i % 4], { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 2 + Math.random() * 3, g: 12, max: 1.3, s: g.first ? 0.15 : 0.26, vr: 6, floor: true }); } if (this.vol(q.w.x, q.w.y) > 0.2) sfx.build(); } } else if (m.hp < 60) q.m.geometry = geo('walltrue', () => wallModel(true)); break; }
@@ -132,7 +133,7 @@ export class RoyaleView {
   scan() {
     const g = this.g, k = this.kit; this.prompt = null; this.near = null; if (!k || !g.alive || g.phase !== 'play') return;
     if (k.air) { const over = g.world.inside(g.x, g.y); this.prompt = { k: 'land', text: over ? 'Land here' : 'Glide over a room to land', note: `${Math.max(0, Math.ceil(k.land - g.now))}` }; if (!over) this.prompt.c = '#6a5593'; return; }
-    let m = 2.3; for (const q of this.chests) { const d = dist(q.c.x, q.c.y, g.x, g.y); if (!q.c.open && (q.c.at ?? 0) <= g.now && d < m && g.world.los(g.x, g.y, q.c.x, q.c.y, g.gt)) { m = d; this.prompt = { k: 'open', i: q.c.i, text: q.c.gold ? 'Open the delivery' : 'Open chest', c: q.c.gold ? '#ffb92e' : '#a864bd' }; } }
+    let m = 2.3; for (const q of this.chests) { const d = dist(q.c.x, q.c.y, g.x, g.y); if (!q.c.open && (q.c.at ?? 0) <= g.now && d < m && g.world.los(g.x, g.y, q.c.x, q.c.y, g.gt)) { m = d; this.prompt = { k: 'open', i: q.c.i, text: q.c.gold ? 'Open the delivery' : q.c.ammo ? 'Grab ammo' : 'Open chest', c: q.c.gold ? '#ffb92e' : q.c.ammo ? '#2f74c9' : '#a864bd' }; } }
     if (!this.prompt && !k.guns.includes(null)) { m = 1.8; for (const { l } of this.loot.values()) if (l.k === 'gun') { const d = dist(l.x, l.y, g.x, g.y); if (d < m) { m = d; this.prompt = { k: 'take', i: l.i, text: `Swap for ${GUNS[l.g!].name}`, note: RARE[l.r!].name, c: RARE[l.r!].c }; } } }
     if (g.killLeft >= 0) { let b = REACH + 0.35; const W = this.wallList(); for (const e of this.foes()) { const d = dist(e.x, e.y, g.x, g.y); if (d < b && g.world.los(g.x, g.y, e.x, e.y, g.gt) && !W.some((w) => cross(g.x, g.y, e.x, e.y, ...wallEnds(w)) >= 0)) { b = d; this.near = e.id; } } }
   }
@@ -155,7 +156,7 @@ export class RoyaleView {
     for (const q of this.chests) {
       const c = q.c, fall = Math.max(0, (c.at ?? 0) - t); if (check) q.see = fall > 0 || (dist(c.x, c.y, X, Y) < far && (high || g.sees(c.x, c.y))); q.g.visible = q.see; if (!q.see) { q.open = c.open ? 1 : 0; continue; }
       q.open += ((c.open ? 1 : 0) - q.open) * Math.min(1, dt * 9); q.lid.rotation.x = -q.open * 1.9; q.g.position.y = fall > 0 ? fall * 1.15 : 0; if (q.sail) { q.sail.visible = fall > 0; q.sail.rotation.y = t * 0.5; } if (!q.down && fall <= 0) { q.down = true; if (g.sees(c.x, c.y)) g.e.fx.burst('confetti', c.x, c.y, '#ffd45e'); if (this.vol(c.x, c.y) > 0) sfx.knock(); }
-      if (!c.open && Math.random() < dt * (c.gold ? 7 : 1.6)) g.e.fx.add('star', c.x + (Math.random() - 0.5) * 1.1, 0.5, c.y + (Math.random() - 0.5) * 0.8, c.gold ? '#ffd45e' : '#ffe9a0', { vy: 1, max: 0.9, s: first ? 0.09 : 0.2, vr: 2 });
+      if (!c.open && Math.random() < dt * (c.gold ? 7 : 1.6)) g.e.fx.add('star', c.x + (Math.random() - 0.5) * 1.1, 0.5, c.y + (Math.random() - 0.5) * 0.8, c.gold ? '#ffd45e' : c.ammo ? '#8fd0ff' : '#ffe9a0', { vy: 1, max: 0.9, s: first ? 0.09 : 0.2, vr: 2 });
     }
     for (const q of this.walls) { const u = clamp((t - q.born) / 0.18, 0, 1); q.m.scale.set(1, 0.2 + 0.8 * u, 1); q.m.visible = high || dist(q.w.x, q.w.y, X, Y) < 20; }
     this.shots(check); this.storm(first); this.gunView(dt, first); this.sight(first);
@@ -198,6 +199,7 @@ export class RoyaleView {
   /** The storm, the next circle and any delivery, for the maps. */
   marks(w = 0.45): string {
     const r = this.ring, z = this.zone; if (!r || !z) return ''; let s = `<path fill-rule="evenodd" d="M-200-200H200V200H-200Z M${r.x - r.r} ${r.y}a${r.r} ${r.r} 0 1 0 ${r.r * 2} 0a${r.r} ${r.r} 0 1 0 ${-r.r * 2} 0Z" fill="#8a2be2" fill-opacity=".42"/><circle cx="${r.x}" cy="${r.y}" r="${r.r}" fill="none" stroke="#ff8df0" stroke-width="${w}"/>`; if (z.nr > 0.5) s += `<circle cx="${z.nx}" cy="${z.ny}" r="${z.nr}" fill="none" stroke="#fff" stroke-width="${w}" stroke-dasharray="1.6 1"/>`;
+    for (const { c } of this.chests) if (c.ammo && !c.open) s += `<rect x="${c.x - w * 1.1}" y="${c.y - w * 1.1}" width="${w * 2.2}" height="${w * 2.2}" fill="#4fb6ff" stroke="#152a55" stroke-width="${w * 0.4}"/>`;
     for (const { c } of this.chests) if (c.gold && !c.open) s += `<circle cx="${c.x}" cy="${c.y}" r="${w * 3.2}" fill="#ffb92e" stroke="#452306" stroke-width="${w * 0.8}"/>`; return s;
   }
   face(a: number, dt: number) { return angLerp(a, this.aim, 1 - Math.exp(-dt * 26)); }

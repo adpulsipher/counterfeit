@@ -43,6 +43,12 @@ export class Game {
   get doors() { return this.st?.doors || []; }
   get first() { return this.view === 'first'; }
   get frozen() { return this.inGame && this.settings.mode !== 'classic' && this.role === 'fake' && this.now < this.playAt + grace(this.settings.mode,this.settings.hideTime); }
+  /** Prop Hunt: smoke I have left, when my last one clears, and when I can move again. */
+  get smoke(): [number, number, number] { return this.st?.arena?.smoke?.[this.me] || [0, 0, 0]; }
+  /** Seconds I still have to run, or have to stay frozen as my shape, or cannot see. */
+  get smokeRun() { return this.dead ? 0 : Math.max(0, this.smoke[1] - this.now); }
+  get stuckFor() { return this.dead || this.smokeRun > 0 ? 0 : Math.max(0, this.smoke[2] - this.now); }
+  get blindFor() { return this.dead ? 0 : Math.max(0, (this.st?.arena?.blind?.[this.me] || 0) - this.now); }
   player(id: string) { return this.players.find((p) => p.id === id); }
   send(m: ToHost) { this.session.send(m); }
   setView(v: 'top' | 'first') { const r = this.settings.camera; this.view = this.inGame && r !== 'choice' ? r : v; this.input.first = this.first; if (this.first) this.input.yaw = this.a; else if (this.input.locked) document.exitPointerLock(); this.e.snap = true; document.body.classList.toggle('fp', this.first); }
@@ -113,6 +119,7 @@ export class Game {
     const d = dist(m.x, m.y, this.x, this.y), v = this.dead || (d < this.visionNow * 1.15 && this.world.los(this.x, this.y, m.x, m.y, this.gt, this.doors)), c = m.id ? this.player(m.id)?.cos : null; if (!v && d > 5) return;
     if (m.e === 'kill' && c) { if (m.f) this.spectacle.takedown(m.f, c, m.x, m.y); if(m.id)this.ents.get(m.id)?.toy.react('break'); this.e.fx.burst(c.brk, m.x, m.y, COLORS[c.color].hex); if (m.id !== this.me) sfx.kill(); if (profile.prefs.shake) this.e.shake = 0.6; }
     if (m.e === 'convert') { this.e.fx.burst('springs', m.x, m.y, '#fff'); const e = m.id && this.ents.get(m.id); if (e) e.down = 2.5; sfx.kill(); if (profile.prefs.shake) this.e.shake = 0.5; }
+    if (m.e === 'smoke') { const n = this.settings.blind; for (let i = 0; i < 34; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 2.6; this.e.fx.add('puff', m.x + Math.cos(a) * r * 0.35, 0.3 + Math.random() * 1.1, m.y + Math.sin(a) * r * 0.35, ['#e9e2f4', '#cfc3e2', '#b8a9d2'][i % 3], { vx: Math.cos(a) * r * 0.5, vz: Math.sin(a) * r * 0.5, vy: 0.25, max: n * (0.75 + Math.random() * 0.4), s: 1.5, grow: 0.8 }); } sfx.vent(); if (m.id === this.me && profile.prefs.shake) this.e.shake = 0.25; }
     if (m.e === 'pad') { this.e.fx.burst('fireworks', m.x, m.y, this.map.zone?.shine || '#fff'); sfx.vent(); }
     if (m.e === 'vent') { for (let i = 0; i < 7; i++) this.e.fx.add('puff', m.x + (Math.random() - 0.5), 0.2, m.y + (Math.random() - 0.5), '#c9b9d8', { vy: 0.7, max: 0.8, s: 0.5, grow: 0.8 }); sfx.vent(); }
   }
@@ -121,9 +128,9 @@ export class Game {
   /** Midnight: how strong my flashlight is right now, and how full its battery is. */
   get beam() { return beam(this.st?.arena?.bat?.[this.me], this.now, this.settings.battery); }
   get battery() { return charge(this.st?.arena?.bat?.[this.me], this.now, this.settings.battery); }
-  private vision() { const s = this.settings; if (!this.inGame) return 14; let r = this.br ? this.map.royale?.sight ?? 13 : 8.6 * (this.role === 'fake' ? s.fakeVision : s.toyVision); if (this.role !== 'fake' && this.st?.sab?.kind === 'lights') r *= 0.36; if (this.map.moon) r *= 0.72 + 0.6 * this.world.moonAt(this.x, this.y, this.gt); return r; }
+  private vision() { const s = this.settings; if (!this.inGame) return 14; if (this.blindFor > 0) return 1.1; let r = this.br ? this.map.royale?.sight ?? 13 : 8.6 * (this.role === 'fake' ? s.fakeVision : s.toyVision); if (this.role !== 'fake' && this.st?.sab?.kind === 'lights') r *= 0.36; if (this.map.moon) r *= 0.72 + 0.6 * this.world.moonAt(this.x, this.y, this.gt); return r; }
   sees(x: number, y: number) {
-    if (this.dead || !this.inGame || this.br?.air) return true; if(this.settings.mode==='midnight'&&!lit(this.x,this.y,this.a,x,y,this.beam))return false; const d = dist(this.x, this.y, x, y); if (this.first) return d < this.visionNow * 1.65 || (!!this.map.moon && d < 15 && this.world.moonAt(x, y, this.gt) > 0.5); if (d < 0.7) return true; let r = this.visionNow; if (this.map.moon && this.world.moonAt(x, y, this.gt) > 0.5) r = Math.max(r, 15); return d < r * 0.97 && this.world.los(this.x, this.y, x, y, this.gt, this.doors);
+    if (this.dead || !this.inGame || this.br?.air) return true; if (this.blindFor > 0) return false; if(this.settings.mode==='midnight'&&!lit(this.x,this.y,this.a,x,y,this.beam))return false; const d = dist(this.x, this.y, x, y); if (this.first) return d < this.visionNow * 1.65 || (!!this.map.moon && d < 15 && this.world.moonAt(x, y, this.gt) > 0.5); if (d < 0.7) return true; let r = this.visionNow; if (this.map.moon && this.world.moonAt(x, y, this.gt) > 0.5) r = Math.max(r, 15); return d < r * 0.97 && this.world.los(this.x, this.y, x, y, this.gt, this.doors);
   }
   def(id: string) { return this.map.tasks.find((t) => t.id === id)!; }
   station(id: string) { return this.map.stations.find((s) => s.id === id)!; }
@@ -157,7 +164,7 @@ export class Game {
   }
   frame(dt: number) {
     this.near = -1; if (!this.inGame) { let m = 1.75; LOBBY.props.forEach((p, i) => { const d = dist(p.x, p.y, this.x, this.y); if (d < m) { m = d; this.near = i; } }); }
-    const now = this.now, gt = this.gt, W = this.world, first = this.first; const canMove = (this.phase === 'play' || this.phase === 'lobby') && this.vent < 0 && this.seat < 0 && !this.frozen && !this.cams && !(this.phase === 'lobby' && this.inGame); let sp = 0;
+    const now = this.now, gt = this.gt, W = this.world, first = this.first; const canMove = (this.phase === 'play' || this.phase === 'lobby') && this.vent < 0 && this.seat < 0 && !this.frozen && !this.stuckFor && !this.cams && !(this.phase === 'lobby' && this.inGame); let sp = 0;
     let me = this.ent(this.me); const down = !!(me && me.f & F.DOWN);
     const br = this.br, air = !!br?.air; br?.control(dt);
     if (canMove && !down) {
@@ -165,7 +172,7 @@ export class Game {
       if (br?.aiming && !first && br.gun) this.a = br.face(this.a, dt); else if (sp > 0.05 && !first) this.a = angLerp(this.a, Math.atan2(dy, dx), 1 - Math.exp(-dt * 16)); let mx = dx * v * dt, my = dy * v * dt;
       if (this.dead || air) { this.x = clamp(this.x + mx, W.minX, W.maxX); this.y = clamp(this.y + my, W.minY, W.maxY); } else { const [fx, fy] = this.inGame ? W.drift(this.x, this.y, gt) : [0, 0]; mx += fx * dt; my += fy * dt; if (mx || my || W.def.train || W.def.gear) [this.x, this.y] = W.move(this.x, this.y, mx, my, gt, this.doors); if (br) [this.x, this.y] = br.solid(W, this.x, this.y, gt); if (!this.inGame) { const d = Math.hypot(this.x, this.y); if (d > 6.35) { this.x *= 6.35 / d; this.y *= 6.35 / d; } } }
     }
-    if (first) this.a = this.input.yaw; if (this.seat >= 0 && W.def.train) { const q = W.seatPos(this.seat, gt); this.x = q.x; this.y = q.y; }
+    if (this.stuckFor) [this.x, this.y] = W.move(this.x, this.y, 0, 0, gt, this.doors); else if (first) this.a = this.input.yaw; if (this.seat >= 0 && W.def.train) { const q = W.seatPos(this.seat, gt); this.x = q.x; this.y = q.y; }
     if (sp > 0.3) { this.bob += dt * sp * 2.3; this.stride += sp * dt; if (this.stride > 1.25 && !this.dead && !air) { this.stride = 0; sfx.step(0.8); } }
     this.sendT -= dt; const sig = `${this.x.toFixed(2)},${this.y.toFixed(2)},${this.a.toFixed(1)},${sp > 0.3 ? 1 : 0}`; if (this.sendT <= 0 && (this.phase === 'play' || this.phase === 'lobby') && (sig !== this.last || this.sendT < -0.6)) { this.sendT = 0.062; this.last = sig; this.send({ k: 'mv', x: +this.x.toFixed(3), y: +this.y.toFixed(3), a: +this.a.toFixed(2), m: sp > 0.3 ? 1 : 0 }); }
     this.visionNow += (this.vision() - this.visionNow) * Math.min(1, dt * 5); this.scan(); me = this.ents.get(this.me) || null;

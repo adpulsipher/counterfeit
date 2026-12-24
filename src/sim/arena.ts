@@ -1,5 +1,5 @@
 import type { Host, P } from './host';
-import { CREWS, beam, charge, combat, shapes, type ArenaState, type Replay } from './modes';
+import { CREWS, SMOKE_REACH, beam, charge, combat, shapes, type ArenaState, type Replay } from './modes';
 import { dist } from '../core/geom';
 import { RANGES, badGuys, type Role } from './protocol';
 import { Royale } from './royale';
@@ -31,7 +31,7 @@ export class Arena {
       this.state.bat=Object.fromEntries(players.map(p=>[p.id,[1,h.playAt,1]]));
       this.state.cells=[];for(let i=0,n=Math.round(Math.max(4,Math.ceil(players.length*.7))*h.settings.cells);i<n;i++)this.state.cells.push(this.spot());
     }
-    if(m==='prop'){const n=shapes(h.map).length;this.state.shape=Object.fromEntries(players.map((p,i)=>[p.id,(i*3+Math.floor(Math.random()*n))%n]));}
+    if(m==='prop'){const n=shapes(h.map).length;this.state.shape=Object.fromEntries(players.map((p,i)=>[p.id,(i*3+Math.floor(Math.random()*n))%n]));this.state.smoke=Object.fromEntries(players.map(p=>[p.id,[h.settings.smokes,0,0]]));this.state.blind={};}
   }
   /** A free place for a battery, in a room without one. */
   private spot():[number,number]{
@@ -40,12 +40,33 @@ export class Arena {
   }
   beam(p:P){return beam(this.state.bat?.[p.id],this.h.t,this.h.settings.battery);}
   charge(p:P){return charge(this.state.bat?.[p.id],this.h.t,this.h.settings.battery);}
+  /** Prop Hunt: smoke is in this hunter's eyes. */
+  blind(p:P){return (this.state.blind?.[p.id]??0)>this.h.t;}
+  /** Prop Hunt: this toy's smoke is still up, so it is running for a new spot. */
+  running(p:P){return p.alive&&(this.state.smoke?.[p.id]?.[1]??0)>this.h.t;}
+  /** Prop Hunt: the smoke has cleared and this toy is locked as its shape. */
+  stuck(p:P){const s=this.state.smoke?.[p.id];return !!s&&p.alive&&s[1]<=this.h.t&&s[2]>this.h.t;}
+  /** Throw smoke: every hunter close by goes blind, and the thrower has until it clears to find a new spot. */
+  smoke(p:P):boolean{
+    const h=this.h,s=this.state.smoke?.[p.id],no=(text:string)=>{h.send(p.id,{k:'note',text});return false;};
+    if(!s||!p.alive||p.role!=='toy'||s[2]>h.t)return false;
+    if(!h.settings.smokes)return no('Smoke is turned off.');
+    if(s[0]<1)return no('No smoke left.');
+    if(p.seat>=0||p.vent>=0)return no('Get out first, then throw smoke.');
+    const near=h.t<h.playAt+h.settings.hideTime?[]:h.alive().filter(q=>q.role==='fake'&&dist(q.x,q.y,p.x,p.y)<SMOKE_REACH);
+    if(!near.length)return no('No hunter is close enough for smoke.');
+    const clears=+(h.t+h.settings.blind).toFixed(2);
+    this.state.smoke![p.id]=[s[0]-1,clears,clears+h.settings.stuck];
+    for(const q of near){this.state.blind![q.id]=clears;q.mind?.blinded();}
+    h.all({k:'fx',e:'smoke',x:p.x,y:p.y,id:p.id});h.stateDirty=true;return true;
+  }
   /** The spare action button: the flashlight switch at midnight, a new shape in Prop Hunt. */
   alt(p:P){
     const h=this.h,b=this.state.bat?.[p.id],s=this.state.shape;
     if(!p.alive)return;
     if(b){this.state.bat![p.id]=[+this.charge(p).toFixed(3),+h.t.toFixed(2),b[2]?0:1];h.stateDirty=true;}
     else if(s&&p.role==='toy'){
+      if(this.stuck(p))return;
       const most=h.settings.morphs,used=this.morphed.get(p.uid)||0;
       if(most<RANGES.morphs![1]){if(used>=most){h.send(p.id,{k:'note',text:most?'No shape changes left.':'Shape changes are turned off.'});return;}this.morphed.set(p.uid,used+1);}
       s[p.id]=((s[p.id]??0)+1)%shapes(h.map).length;h.stateDirty=true;}
@@ -54,7 +75,7 @@ export class Arena {
     this.replay.ids=this.replay.ids.map(id=>id===from?to:id);
     if(this.state.holder===from)this.state.holder=to;
     this.br?.rename(from,to);
-    for(const m of [this.state.bat,this.state.shape] as (Record<string,any>|undefined)[])if(m&&Object.hasOwn(m,from)){m[to]=m[from];delete m[from];}
+    for(const m of [this.state.bat,this.state.shape,this.state.smoke,this.state.blind] as (Record<string,any>|undefined)[])if(m&&Object.hasOwn(m,from)){m[to]=m[from];delete m[from];}
     if(Object.hasOwn(this.state.crew,from)){this.state.crew[to]=this.state.crew[from];delete this.state.crew[from];}
   }
   private holder(next:P){
@@ -110,6 +131,7 @@ export class Arena {
       }
     }
     this.br?.tick(dt);
+    if(m==='prop')for(const p of a)if(this.stuck(p))p.moving=false;
     if(m==='infection'&&h.t>=h.playAt+h.settings.hideTime){
       for(const v of a.filter(p=>p.role==='toy')){
         const source=a.find(p=>p.role==='fake'&&p.downUntil<=h.t&&p.kc<=h.t&&dist(p.x,p.y,v.x,v.y)<h.settings.spread&&h.sees(p,v.x,v.y));
