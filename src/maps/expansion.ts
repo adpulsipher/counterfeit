@@ -100,7 +100,7 @@ const jobs: Record<Destination, string[]> = {
   west:['Tune the saloon piano','Load the gold nuggets','Wind the depot clock','Mend a saddle','Deliver the saddlebag']
 };
 /** Floors are the room's colour, dimmed for the night light. */
-const mix=(c:string,d:string,k:number)=>'#'+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*(1-k)+parseInt(d.slice(i,i+2),16)*k).toString(16).padStart(2,'0')).join('');
+export const mix=(c:string,d:string,k:number)=>'#'+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*(1-k)+parseInt(d.slice(i,i+2),16)*k).toString(16).padStart(2,'0')).join('');
 /** The rails on the train maps go through the middle of these rooms, so nothing may stand there. */
 const roofs:Partial<Record<Destination,[number,number,number,number][]>>={city:[[2,.3,.6,2.64],[6,-.3,.6,2.64]],market:[[2,-3.1,2.5,1.6],[7,3.3,2.5,1.6]]};
 

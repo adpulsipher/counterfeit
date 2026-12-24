@@ -115,7 +115,7 @@ export class RoyaleBot {
   }
   private walk(): [number, number] {
     const { me, h } = this, t = h.t; while (this.path.length && dist(this.path[0][0], this.path[0][1], me.x, me.y) < (this.path.length > 1 ? 0.45 : 0.3)) this.path.shift(); if (!this.path.length) { this.stuckAt = t; this.lx = me.x; this.ly = me.y; return [0, 0]; }
-    if (t - this.stuckAt > 1) { if (dist(me.x, me.y, this.lx, this.ly) < 0.5) { if(h.map.royale){
+    if (t - this.stuckAt > 1) { if (dist(me.x, me.y, this.lx, this.ly) < 0.5) {
         // Do not immediately retarget the same chest or scrape along the same corner.
         const w=h.world;
         for(let i=0;i<16;i++){
@@ -126,7 +126,8 @@ export class RoyaleBot {
           this.path=[[x,y]];this.going='detour';this.detourUntil=t+.75;
           this.thinkAt=this.fled=this.detourUntil;break;
         }
-      }else{const w = h.world, a = R() * 6.28, q = w.nearFree(me.x + Math.cos(a) * 1.8, me.y + Math.sin(a) * 1.8), e = this.path[this.path.length - 1]; this.path = [q, ...(w.path(q[0], q[1], e[0], e[1], h.gt) || [])]; const g = this.br.walls.find((v) => dist(v.x, v.y, me.x, me.y) < 1.6); if (g) this.br.fire(me, (me.a = Math.atan2(g.y - me.y, g.x - me.x)), 1); if (R() < 0.3) { this.path = []; this.going = ''; } }} this.lx = me.x; this.ly = me.y; this.stuckAt = t; }
+        const g = this.br.walls.find((v) => dist(v.x, v.y, me.x, me.y) < 1.6); if (g) this.br.fire(me, (me.a = Math.atan2(g.y - me.y, g.x - me.x)), 1);
+      } this.lx = me.x; this.ly = me.y; this.stuckAt = t; }
     if (!this.path.length) return [0, 0]; const [x, y] = this.path[0], d = dist(x, y, me.x, me.y) || 1; return [(x - me.x) / d, (y - me.y) / d];
   }
 }

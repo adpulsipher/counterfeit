@@ -1,6 +1,7 @@
 import { circ, oct, way, type MapDef, type RoomDef, type Solid } from './types';
 import { dist, inPoly, closestOnSeg, rng, type V2 } from '../core/geom';
 import { LOOK } from './look';
+import { mix } from './expansion';
 
 
 export const fields=['backyard','snowglobe','cardboard'] as const;
@@ -46,7 +47,12 @@ const sites:Record<Field,Site[]>={
     ['Arcade',25,0,8,7,'joystick','fuses']
   ]
 };
-const colors=['#ffa056','#ae99ff','#55ceff','#64ef9a','#ff78ab','#f8e963','#df9876','#e987ff','#52f5dc','#adcd53','#fc6961','#92aaff'];
+/** Every place has its own colour, on its floor and on the map, in the order of the lists above. */
+const colors:Record<Field,string[]>={
+  backyard:['#ffa056','#f8dc63','#55ceff','#64ef9a','#ff6474','#b9e04a','#df9876','#e987ff','#52f5dc','#9d8dff'],
+  snowglobe:['#3fc2ff','#ffa056','#fc5f58','#8b9bff','#f8e05a','#ff78ab','#5fe08a','#c56bff','#35e0c8','#d98a68'],
+  cardboard:['#ffa056','#ae99ff','#55ceff','#64ef9a','#ff78ab','#f8e963','#df9876','#e987ff','#52f5dc','#adcd53','#fc6961','#92aaff']
+};
 const meta={
  backyard:['Backyard Campout','A garden hose has flooded the lawn.','Creek crossings','Use the plank bridges or scramble across the shallows.','#537951'],
  snowglobe:['Snow Globe Valley','A winter railway under glass.','Thin ice','Race across the lake or hug the pine woods for cover.','#b1d5eb'],
@@ -74,11 +80,11 @@ export function field(id:Field):MapDef{
      line([x,y],[a,b],1.8,2.25,'hedge');
  }
  sites[id].forEach(([name,x,y,a,b,k,icon,loot],i)=>{
-   const key=id+i,color=colors[i];
+   const key=id+i,color=colors[id][i];
    LOOK[key]={c:color,p:LOOK[icon]?.p??LOOK.bed.p};
    const poly=i%3===1?circ(0,0,1,12).map(([u,v]):V2=>[x+u*a,y+v*b]):oct(x-a,y-b,x+a,y+b,2+i%3);
    rooms.push({id:key,name,poly,noDoors:true,loot,floor:city?'paper':snow?'felt':(['felt','stone','tile','grass','checker'] as const)[i%5],
-     tint:city?['#ca9865','#c88d69','#deb178'][i%3]:snow?['#819cca','#98bbd8','#bfd9ee'][i%3]:['#8b9d50','#e3bb77','#4bbacb','#467555','#be5153'][i%5]});
+     tint:mix(color,tint,city?.42:.34),tint2:mix(color,tint,city?.56:.48)});
    props.push({k:'br_'+k,x:x+(k==='paper'?3:i%2?2:-2),y:y-(k==='paper'?.3:k==='joystick'?1.75:2.9),r:(rand()-.5)*.8,c:color});
    lamps.push({x,y:y+1,r:12+rand()*4,c:i%3?'#ffe8a6':'#ffb969',i:1.35});
    if(city){

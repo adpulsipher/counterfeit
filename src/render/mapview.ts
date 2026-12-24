@@ -21,7 +21,7 @@ export class MapView {
   constructor(public w: World, hi: boolean) {
     const d = w.def; this.light = this.bakeLight(hi); this.floors();
     if(d.royale){
-      this.group.add(scenery(d,hi,toyMat()));
+      this.walls.add(scenery(d,hi,toyMat())); // squashed from above like any wall, so nothing tall hides a toy
       this.roomSigns();
     }else{
       this.buildWalls();this.roomSigns();this.props();
