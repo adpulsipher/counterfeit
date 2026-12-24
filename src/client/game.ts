@@ -119,9 +119,9 @@ export class Game {
 
   // ---------- abilities ----------
   /** Midnight: how strong my flashlight is right now, and how full its battery is. */
-  get beam() { return beam(this.st?.arena?.bat?.[this.me], this.now); }
-  get battery() { return charge(this.st?.arena?.bat?.[this.me], this.now); }
-  private vision() { const s = this.settings; if (!this.inGame) return 14; let r = this.br ? 13 : 8.6 * (this.role === 'fake' ? s.fakeVision : s.toyVision); if (this.role !== 'fake' && this.st?.sab?.kind === 'lights') r *= 0.36; if (this.map.moon) r *= 0.72 + 0.6 * this.world.moonAt(this.x, this.y, this.gt); return r; }
+  get beam() { return beam(this.st?.arena?.bat?.[this.me], this.now, this.settings.battery); }
+  get battery() { return charge(this.st?.arena?.bat?.[this.me], this.now, this.settings.battery); }
+  private vision() { const s = this.settings; if (!this.inGame) return 14; let r = this.br ? this.map.royale?.sight ?? 13 : 8.6 * (this.role === 'fake' ? s.fakeVision : s.toyVision); if (this.role !== 'fake' && this.st?.sab?.kind === 'lights') r *= 0.36; if (this.map.moon) r *= 0.72 + 0.6 * this.world.moonAt(this.x, this.y, this.gt); return r; }
   sees(x: number, y: number) {
     if (this.dead || !this.inGame || this.br?.air) return true; if(this.settings.mode==='midnight'&&!lit(this.x,this.y,this.a,x,y,this.beam))return false; const d = dist(this.x, this.y, x, y); if (this.first) return d < this.visionNow * 1.65 || (!!this.map.moon && d < 15 && this.world.moonAt(x, y, this.gt) > 0.5); if (d < 0.7) return true; let r = this.visionNow; if (this.map.moon && this.world.moonAt(x, y, this.gt) > 0.5) r = Math.max(r, 15); return d < r * 0.97 && this.world.los(this.x, this.y, x, y, this.gt, this.doors);
   }

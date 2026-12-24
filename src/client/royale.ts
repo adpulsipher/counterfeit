@@ -54,7 +54,7 @@ export class RoyaleView {
   swap(i: number) { const k = this.kit; if (!this.can || !k || this.air || i === k.cur || i < 0 || i >= SLOTS || !k.guns[i]) return; k.cur = i; k.rl = null; this.next = Math.max(this.next, this.g.now + 0.2); this.pend = []; this.act({ a: 'swap', i }); sfx.click(); }
   cycle(d: number) { const k = this.kit; if (!k) return; for (let n = 1; n < SLOTS; n++) { const i = (k.cur + d * n + SLOTS * 2) % SLOTS; if (k.guns[i]) return this.swap(i); } }
   reload() { const s = this.gun; if (this.can && s && !this.kit!.rl && s.m < GUNS[s.g].mag && this.kit!.ammo[GUNS[s.g].ammo] > 0) this.act({ a: 'reload' }); }
-  heal() { const k = this.kit; if (!this.can || !k || this.air) return; if (!k.kits && !k.heal) return this.say('No repair kits. Look in chests.'); if (k.hp >= MAX_HP && !k.heal) return this.say('You are already in one piece.'); this.act({ a: 'heal' }); }
+  heal() { const k = this.kit; if (!this.can || !k || this.air) return; if (!k.kits && !k.heal) return this.say('No repair kits. Look in chests.'); if (k.hp >= (this.g.settings.hp || MAX_HP) && !k.heal) return this.say('You are already in one piece.'); this.act({ a: 'heal' }); }
   wall() { const k = this.kit; if (!this.can || !k || this.air) return; if (!k.blocks) return this.say('No blocks left.'); this.act({ a: 'wall', d: +this.aim.toFixed(3) }); }
   smash() { const g = this.g; if (!this.can || !this.near || g.killLeft > 0) return; g.send({ k: 'kill', id: this.near }); }
   /** Does what the prompt says. False means there was none. */

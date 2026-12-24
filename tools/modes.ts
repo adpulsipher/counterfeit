@@ -1,8 +1,8 @@
 // Bots play whole rounds of a mode on many maps. npx tsx tools/modes.ts <mode> <games per map> [bots] [map,map]
-import { Host } from '../src/sim/host'; import { dist } from '../src/core/geom'; import { MAP_IDS } from '../src/maps';
+import { Host } from '../src/sim/host'; import { forMode } from '../src/sim/protocol'; import { dist } from '../src/core/geom'; import { MAP_IDS } from '../src/maps';
 const [mode = 'infection', n = '2', bots = '7', only = ''] = process.argv.slice(2), S = { toy: 0, fake: 0, none: 0 }; let len = 0, games = 0, stuck = 0, out = 0, pads = 0, swaps = 0, dark = 0, samples = 0, boxes = 0; const why: Record<string, number> = {}, slow: string[] = [];
 for (const map of only ? only.split(',') : MAP_IDS) for (let g = 0; g < +n; g++) {
-  let over = '', w = ''; const h = new Host(() => {}); h.settings = { ...h.settings, map: map as any, mode: mode as any, bots: +bots, fakes: +bots > 6 ? 2 : 1 }; h.syncBots(); h.hostId = [...h.players.keys()][0];
+  let over = '', w = ''; const h = new Host(() => {}); h.settings = { ...h.settings, ...forMode(mode as any), map: map as any, mode: mode as any, bots: +bots, fakes: +bots > 6 ? 2 : 1 }; h.syncBots(); h.hostId = [...h.players.keys()][0];
   const A = h.all.bind(h); (h as any).all = (m: any, x: any) => { if (m.k === 'fx' && m.e === 'pad') pads++; if (m.k === 'fx' && m.e === 'vent') boxes++; A(m, x); };
   if (!h.start()) { console.log('would not start', map); continue; } h.onOver = (r: any, y: any) => { over = r; w = y; };
   const at = new Map<string, [number, number, number]>(); let k = 0; const t0 = performance.now();

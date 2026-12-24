@@ -1,15 +1,14 @@
 import type { Host, P } from './host';
-import { beam, charge, combat, shapes, type ArenaState, type Replay } from './modes';
+import { CREWS, beam, charge, combat, shapes, type ArenaState, type Replay } from './modes';
 import { dist } from '../core/geom';
-import type { Role } from './protocol';
+import { RANGES, badGuys, type Role } from './protocol';
 import { Royale } from './royale';
 
-/** Seconds an infected toy has to stay close before the curse jumps over. */
-export const CURSE=2.4;
 export class Arena {
   state:ArenaState={holder:'',fuse:0,power:1,crew:{}};
   br?:Royale;
   replay:Replay={ids:[],frames:[],events:[]};
+  private morphed=new Map<string,number>();
   private exposure=new Map<P,number>();
   private nextFrame=0;
   private winner?:P;
@@ -17,20 +16,20 @@ export class Arena {
   start(players:P[]){
     const h=this.h,m=h.settings.mode;
     this.replay.ids=players.map(p=>p.id);
-    if(combat(m))players.forEach((p,i)=>{p.role='fake';this.state.crew[p.id]=m==='double'?i%2:i;});
+    if(combat(m))players.forEach((p,i)=>{p.role='fake';this.state.crew[p.id]=m==='double'?i%h.settings.crews:i;});
     if(m==='boss'){
-      const boss=players.find(p=>p.bot)!;
-      for(const p of players)p.role=p===boss?'fake':'toy';
+      const bots=players.filter(p=>p.bot),bosses=bots.slice(0,badGuys(h.settings,players.length,bots.length));
+      for(const p of players)p.role=bosses.includes(p)?'fake':'toy';
     }
     if(m==='potato'){
       this.state.holder=players[0].id;
-      this.state.fuse=h.playAt+15;
+      this.state.fuse=h.playAt+h.settings.fuse;
       players.forEach((p,i)=>p.role=i?'toy':'fake');
     }
     if(m==='royale')this.br=new Royale(h,players);
     if(m==='midnight'){
       this.state.bat=Object.fromEntries(players.map(p=>[p.id,[1,h.playAt,1]]));
-      this.state.cells=[];for(let i=0;i<Math.max(4,Math.ceil(players.length*.7));i++)this.state.cells.push(this.spot());
+      this.state.cells=[];for(let i=0,n=Math.round(Math.max(4,Math.ceil(players.length*.7))*h.settings.cells);i<n;i++)this.state.cells.push(this.spot());
     }
     if(m==='prop'){const n=shapes(h.map).length;this.state.shape=Object.fromEntries(players.map((p,i)=>[p.id,(i*3+Math.floor(Math.random()*n))%n]));}
   }
@@ -39,14 +38,17 @@ export class Arena {
     const w=this.h.world,rooms=this.h.map.rooms.filter(r=>!r.hall),used=(this.state.cells||[]).map(c=>w.roomAt(...c)?.id),free=rooms.filter(r=>!used.includes(r.id)),r=(free.length?free:rooms)[Math.floor(Math.random()*(free.length||rooms.length))],[x,y]=w.center(r.id);
     return w.nearFree(x+(Math.random()-.5)*6,y+2+(Math.random()-.5)*4).map(v=>+v.toFixed(1)) as [number,number];
   }
-  beam(p:P){return beam(this.state.bat?.[p.id],this.h.t);}
-  charge(p:P){return charge(this.state.bat?.[p.id],this.h.t);}
+  beam(p:P){return beam(this.state.bat?.[p.id],this.h.t,this.h.settings.battery);}
+  charge(p:P){return charge(this.state.bat?.[p.id],this.h.t,this.h.settings.battery);}
   /** The spare action button: the flashlight switch at midnight, a new shape in Prop Hunt. */
   alt(p:P){
     const h=this.h,b=this.state.bat?.[p.id],s=this.state.shape;
     if(!p.alive)return;
-    if(b){this.state.bat![p.id]=[+charge(b,h.t).toFixed(3),+h.t.toFixed(2),b[2]?0:1];h.stateDirty=true;}
-    else if(s&&p.role==='toy'){s[p.id]=((s[p.id]??0)+1)%shapes(h.map).length;h.stateDirty=true;}
+    if(b){this.state.bat![p.id]=[+this.charge(p).toFixed(3),+h.t.toFixed(2),b[2]?0:1];h.stateDirty=true;}
+    else if(s&&p.role==='toy'){
+      const most=h.settings.morphs,used=this.morphed.get(p.uid)||0;
+      if(most<RANGES.morphs![1]){if(used>=most){h.send(p.id,{k:'note',text:most?'No shape changes left.':'Shape changes are turned off.'});return;}this.morphed.set(p.uid,used+1);}
+      s[p.id]=((s[p.id]??0)+1)%shapes(h.map).length;h.stateDirty=true;}
   }
   rename(from:string,to:string){
     this.replay.ids=this.replay.ids.map(id=>id===from?to:id);
@@ -59,7 +61,7 @@ export class Arena {
     const h=this.h;
     this.state.holder=next.id;
     for(const p of h.active)p.role=p===next?'fake':'toy';
-    next.kc=h.t+1.5;
+    next.kc=h.t+h.settings.passCd;
     for(const p of h.active){
       p.mind?.converted();
       h.send(p.id,{k:'role',role:p.role,fakes:[next.id]});
@@ -103,17 +105,17 @@ export class Arena {
       if(!p||h.t>=this.state.fuse){
         if(p)this.remove(p);
         const left=h.alive();
-        this.state.fuse=h.t+Math.max(8,Math.min(15,(h.roundEnd-h.t)/Math.max(1,left.length-1)));
+        this.state.fuse=h.t+Math.max(Math.min(8,h.settings.fuse),Math.min(h.settings.fuse,(h.roundEnd-h.t)/Math.max(1,left.length-1)));
         if(left.length)this.holder(left[Math.floor(Math.random()*left.length)]);
       }
     }
     this.br?.tick(dt);
     if(m==='infection'&&h.t>=h.playAt+h.settings.hideTime){
       for(const v of a.filter(p=>p.role==='toy')){
-        const source=a.find(p=>p.role==='fake'&&p.downUntil<=h.t&&p.kc<=h.t&&dist(p.x,p.y,v.x,v.y)<2.2&&h.sees(p,v.x,v.y));
+        const source=a.find(p=>p.role==='fake'&&p.downUntil<=h.t&&p.kc<=h.t&&dist(p.x,p.y,v.x,v.y)<h.settings.spread&&h.sees(p,v.x,v.y));
         const seconds=source?(this.exposure.get(v)||0)+dt:0;
         this.exposure.set(v,seconds);
-        if(source&&seconds>=CURSE)h.kill(source,v.id,true);
+        if(source&&seconds>=h.settings.curse)h.kill(source,v.id,true);
       }
     }
     if(m==='midnight')this.state.cells!.forEach((c,i)=>{
@@ -122,13 +124,17 @@ export class Arena {
       this.state.bat![p.id]=[Math.min(1,this.charge(p)+.6),+h.t.toFixed(2),this.state.bat![p.id][2]];
       this.state.cells![i]=this.spot();h.send(p.id,{k:'note',text:'Fresh battery!'});h.stateDirty=true;
     });
-    if(m==='boss')this.state.power=Math.max(0,1-h.tasksDone/Math.max(1,Math.ceil(h.tasksTotal*.56)));
+    if(m==='boss')this.state.power=Math.max(0,1-h.tasksDone/this.work());
   }
+  /** Task steps it takes to stop the giants. */
+  private work(){return Math.max(1,Math.min(this.h.tasksTotal,Math.ceil(this.h.tasksTotal*.56*this.h.settings.bossHp)));}
   outcome():[Role,string]|null{
     const h=this.h,m=h.settings.mode,a=h.alive(),b=h.map.button;
     if(m==='boss'){
-      if(h.tasksDone>=Math.max(1,Math.ceil(h.tasksTotal*.56)))return ['toy','The team shut down the giant!'];
-      if(!a.some(p=>p.role==='toy')||h.t>=h.roundEnd)return ['fake','The giant took over the toy box.'];
+      const many=h.fakes().length>1;
+      if(h.tasksDone>=this.work())return ['toy','The team shut down the giant'+(many?'s!':'!')];
+      if(!h.fakes().length)return ['toy','The giant left.'];
+      if(!a.some(p=>p.role==='toy')||h.t>=h.roundEnd)return ['fake','The giant'+(many?'s':'')+' took over the toy box.'];
     }
     if(combat(m)||m==='potato'){
       const crews=this.state.crew;
@@ -136,7 +142,7 @@ export class Arena {
         const score=(p:P)=>m==='double'?a.filter(q=>crews[q.id]===crews[p.id]).length:m==='potato'?Number(p.role==='toy'):p.kills;
         this.winner=a.sort((p,q)=>score(q)-score(p)||q.kills-p.kills||dist(p.x,p.y,b.x,b.y)-dist(q.x,q.y,b.x,b.y))[0];
         if(!this.winner)return ['toy','The arena is empty.'];
-        return ['toy',m==='double'?(crews[this.winner.id]?'Blue':'Red')+' crew wins!':this.winner.name+' wins the round!'];
+        return ['toy',m==='double'?CREWS[crews[this.winner.id]][0]+' crew wins!':this.winner.name+' wins the round!'];
       }
     }
     return null;

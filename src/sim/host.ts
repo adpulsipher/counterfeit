@@ -7,7 +7,7 @@ import type { MapDef, GameId } from '../maps/types';
 import { dist, shuffle, clamp } from '../core/geom';
 import { cleanCos, COLORS, type Cosmetics } from '../data/items';
 import { MAX_PLAYERS } from '../config';
-import { type Settings, type FromHost, type ToHost, type Phase, type Role, type MyTask, type Sab, type SabKind, type Body, type Meeting, type LobbyPlayer, type Reward, type Snap, type Act, DEFAULTS, cleanSettings, F } from './protocol';
+import { type Settings, type FromHost, type ToHost, type Phase, type Role, type MyTask, type Sab, type SabKind, type Body, type Meeting, type LobbyPlayer, type Reward, type Snap, type Act, DEFAULTS, cleanSettings, forMode, badGuys, F } from './protocol';
 import { BotMind, botIdentity, TOYS, topic } from './bots';
 import { phrase } from './language'; import { understand, lexicon, type Talk } from './words';
 
@@ -55,11 +55,12 @@ export class Host {
   get gt() { return this.t - this.t0; } // game clock that drives trains, belts and moonlight
   speedOf(p: P) {
     let s = BASE_SPEED * this.settings.speed; if (this.arena.br) return s * this.arena.br.pace(p);
+    if (this.settings.mode === 'boss' && p.role === 'fake') s *= this.settings.bossSpeed;
     if (this.settings.mode !== 'classic' && p.role === 'fake') s *= this.settings.mode === 'recall' ? 1 : this.roundEnd - this.t < 40 ? 1.14 : 1.03;
     return s;
   }
   visionOf(p: P) {
-    let r = this.arena.br ? 13 : 8.6 * (p.role === 'fake' ? this.settings.fakeVision : this.settings.toyVision);
+    let r = this.arena.br ? this.map.royale?.sight ?? 13 : 8.6 * (p.role === 'fake' ? this.settings.fakeVision : this.settings.toyVision);
     if (p.role !== 'fake' && this.sab?.kind === 'lights') r *= 0.36;
     if (this.map.moon) r *= 0.72 + 0.6 * this.world.moonAt(p.x, p.y, this.gt);
     return r;
@@ -131,7 +132,7 @@ export class Host {
   syncBots() {
     if (this.phase !== 'lobby') return;
     const humans = [...this.players.values()].filter((p) => !p.bot).length, bots = [...this.players.values()].filter((p) => p.bot);
-    const want = Math.min(Math.max(this.settings.mode==='boss'?1:0,this.settings.bots), MAX_PLAYERS - humans);
+    const want = Math.min(Math.max(this.settings.mode==='boss'?this.settings.bosses:0,this.settings.bots), MAX_PLAYERS - humans);
     while (bots.length > want) this.players.delete(bots.pop()!.id);
     for (let n = bots.length; n < want; n++) {
       const b = botIdentity(new Set([...this.players.values()].map((p) => p.name)));
@@ -163,9 +164,8 @@ export class Host {
     const list = [...this.players.values()].filter((p) => p.connected), s = this.settings, min = s.mode === 'classic' ? 4 : 2;
     if (list.length < min) { this.send(this.hostId, { k: 'note', text: `You need at least ${min} players. Add bots or invite someone.` }); return false; }
     this.map = MAPS[s.map]; if (this.world?.def !== this.map) this.world = new World(this.map);
-    const maxF = s.mode === 'classic' ? Math.max(1, Math.floor((list.length - 1) / 2)) : Math.max(1, Math.floor(list.length / 3));
     if(s.mode==='boss'&&!list.some(p=>p.bot)){this.send(this.hostId,{k:'note',text:'Leave one slot open for the giant.'});return false;}
-    const nf = (this.hunters = Math.min(s.fakes, maxF, ['classic', 'boss'].includes(s.mode) || combat(s.mode) ? 9 : Math.max(1, Math.floor(list.length / 4)))); // one hunter for every four players, or a chase is over at once
+    const nf = (this.hunters = badGuys(s, list.length, list.filter((p) => p.bot).length));
     shuffle(list);
     const solo = list.filter((p) => !p.bot); // choosing a side is only fair when the rest are bots
     if (solo.length === 1 && s.part !== 'any' && ['classic', 'hide', 'recall', 'infection', 'prop', 'midnight'].includes(s.mode)) { list.splice(list.indexOf(solo[0]), 1); if (s.part === 'fake') list.unshift(solo[0]); else list.push(solo[0]); }
@@ -173,12 +173,12 @@ export class Host {
     this.t0 = this.t; this.sab = null; this.sabCd = this.t + 15; this.doors = {}; this.doorCd = {}; this.bodies = []; this.meeting = null; this.votes = {}; this.seats = {};
     this.quit = false; this.phase = 'intro'; this.playAt = this.t + 6; this.meetAt = this.playAt + s.meetingCd;
     this.arena = new Arena(this);
-    this.roundEnd = this.playAt + grace(s.mode,s.hideTime) + s.roundTime * (s.mode === 'recall' ? 0.5 : s.mode === 'infection' ? 0.38 : 1);
+    this.roundEnd = this.playAt + grace(s.mode,s.hideTime) + s.roundTime;
     this.arena.start(list);
     const T = this.map.tasks, common = shuffle(T.filter((t) => t.kind === 'common' && this.taskOk(t.steps))).slice(0, s.common);
     this.tasksTotal = 0; this.tasksDone = 0;
     for (const p of list) {
-      Object.assign(p, { playing: true, alive: true, vent: -1, inspect: 0, cams: false, seat: -1, meetingsLeft: s.meetings, tasksDone: 0, kills: 0, goodVotes: 0, kc: this.playAt + (s.mode === 'classic' ? Math.min(s.killCd, 20) : s.mode==='double'?8:combat(s.mode)?3:grace(s.mode,s.hideTime)), downUntil: 0, ventUses: 2, boxAt: 0, lastMv: this.t, moving: false });
+      Object.assign(p, { playing: true, alive: true, vent: -1, inspect: 0, cams: false, seat: -1, meetingsLeft: s.meetings, tasksDone: 0, kills: 0, goodVotes: 0, kc: this.playAt + (s.mode === 'classic' ? Math.min(s.killCd, 20) : s.mode==='double'?s.catchCd+1:combat(s.mode)?3:grace(s.mode,s.hideTime)), downUntil: 0, ventUses: s.holes, boxAt: 0, lastMv: this.t, moving: false });
       const short = shuffle(T.filter((t) => t.kind === 'short' && this.taskOk(t.steps))).slice(0, s.short), long = shuffle(T.filter((t) => t.kind === 'long')).slice(0, s.long);
       p.tasks = [...common, ...short, ...long].map((t) => ({ id: t.id, step: 0, done: false }));
       if(combat(s.mode)||s.mode==='potato')p.tasks=[];
@@ -199,9 +199,10 @@ export class Host {
       p.vent = -1; p.seat = -1; p.inspect = 0; p.cams = false; p.moving = false;
       if (!p.bot) this.send(p.id, { k: 'tp', x: p.x, y: p.y });
     });
-    if (this.settings.mode === 'double') { // the crews start at opposite ends of the map
-      const c = this.map.rooms.filter((r) => !r.hall).map((r) => this.world.nearFree(...this.world.center(r.id))); let best = 0, ends = [c[0], c[1]]; for (const a of c) for (const b of c) { const d = dist(a[0], a[1], b[0], b[1]); if (d > best) { best = d; ends = [a, b]; } }
-      list.forEach((p, i) => { const e = ends[this.arena.state.crew[p.id] ? 1 : 0]; [p.x, p.y] = this.world.nearFree(e[0] + Math.cos(i * 1.3) * 1.6, e[1] + Math.sin(i * 1.3) * 1.6); this.send(p.id, { k: 'tp', x: p.x, y: p.y }); });
+    if (this.settings.mode === 'double') { // every crew starts as far from the others as the map allows
+      const c = this.map.rooms.filter((r) => !r.hall).map((r) => this.world.nearFree(...this.world.center(r.id))), n = Math.min(this.settings.crews, c.length); let best = 0, ends = [c[0], c[1]]; for (const a of c) for (const b of c) { const d = dist(a[0], a[1], b[0], b[1]); if (d > best) { best = d; ends = [a, b]; } }
+      while (ends.length < n) ends.push(c.filter((q) => !ends.includes(q)).sort((a, b) => Math.min(...ends.map((e) => dist(b[0], b[1], e[0], e[1]))) - Math.min(...ends.map((e) => dist(a[0], a[1], e[0], e[1]))))[0]);
+      list.forEach((p, i) => { const e = ends[this.arena.state.crew[p.id] % ends.length]; [p.x, p.y] = this.world.nearFree(e[0] + Math.cos(i * 1.3) * 1.6, e[1] + Math.sin(i * 1.3) * 1.6); this.send(p.id, { k: 'tp', x: p.x, y: p.y }); });
     }
     this.seats = {};
   }
@@ -220,7 +221,7 @@ export class Host {
         const n = String(m.name || '').replace(/[<>\n\r]/g, '').trim().slice(0, 12); if (n && n !== p.name) { p.name = ''; p.name = this.freeName(n); }
         if (this.phase === 'lobby') this.spreadToys(); this.lobbyChanged();
       } break;
-      case 'settings': if (id === this.hostId && this.phase === 'lobby') { this.settings = cleanSettings({ ...s, ...m.s }); this.syncBots(); this.lobbyChanged(); } break;
+      case 'settings': if (id === this.hostId && this.phase === 'lobby') { this.settings = cleanSettings({ ...s, ...(m.s?.mode && m.s.mode !== s.mode ? forMode(m.s.mode, m.s.map ?? s.map) : {}), ...m.s }); this.syncBots(); this.lobbyChanged(); } break;
       case 'start': if (id === this.hostId) this.start(); break;
       case 'lobby': if (id === this.hostId && this.phase !== 'lobby') this.toLobby(); break;
       case 'kick': if (id === this.hostId && m.id !== id) { this.send(m.id, { k: 'no', why: 'The host removed you from the lobby.' }); if (this.players.get(m.id)?.bot) { this.settings.bots = Math.max(0, this.settings.bots - 1); } this.removePlayer(m.id, true); } break;
@@ -278,7 +279,7 @@ export class Host {
     if(s.mode==='midnight'&&!this.sees(p,v.x,v.y))return false;
     if(s.mode==='potato'){this.arena.pass(p,v);return true;}
     this.arena.replay.events.push([Math.round(this.gt),p.id,v.id]);
-    p.kills++; p.kc = this.t + (s.mode === 'classic' ? s.killCd * (this.map.pace || 1) : ({boss:6,double:7,royale:4,recall:14,prop:13,midnight:8,hide:9} as Record<string,number>)[s.mode]??3)*(combat(s.mode)||s.mode==='recall'||s.mode==='boss'?1:1+.6*(this.hunters-1));
+    p.kills++; p.kc = this.t + (s.mode === 'classic' ? s.killCd * (this.map.pace || 1) : s.mode === 'infection' ? 3 : s.catchCd)*(combat(s.mode)||s.mode==='recall'?1:1+.6*(this.hunters-1));
     this.dropSeat(v); v.cams = false; v.inspect = 0; v.vent = -1;
     this.log.push(`${this.gt.toFixed(0)}s ${p.name} broke ${v.name} in ${this.world.roomAt(v.x, v.y)?.name}`);
     if (s.mode === 'recall'||s.mode==='infection') {

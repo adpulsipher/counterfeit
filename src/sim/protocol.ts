@@ -3,7 +3,7 @@ import type { MapId } from '../maps/types';
 
 export type Phase = 'lobby' | 'intro' | 'play' | 'meeting' | 'eject' | 'end';
 export type Role = 'toy' | 'fake';
-import { MAP_IDS } from '../maps';
+import { MAPS, mapsFor } from '../maps';
 import { MODES, type Mode, type Replay, type ArenaState } from './modes';
 import type { BrAct, BrEvent } from './guns';
 export type { Mode };
@@ -18,17 +18,40 @@ export interface Settings {
   meetings: number; meetingCd: number; discuss: number; vote: number; anonVotes: boolean; confirmEject: boolean;
   taskBar: 'always' | 'meetings' | 'never'; visualTasks: boolean; common: number; short: number; long: number;
   roundTime: number; hideTime: number; voice: 'off' | 'near' | 'all';
+  /** Seconds a hunter, crew or giant rests after breaking a toy, in every mode but Classic. */ catchCd: number;
+  /** Hide and seek: trips through mouse holes. */ holes: number;
+  /** Infection: seconds close by before the curse jumps, and how close. */ curse: number; spread: number;
+  /** Prop Hunt: shape changes each toy gets. The highest value means no limit. */ morphs: number;
+  /** Midnight: seconds in a full battery, and how many spares lie about compared with normal. */ battery: number; cells: number;
+  /** Boss Battle: giants, how much work it takes to stop them, and their speed. */ bosses: number; bossHp: number; bossSpeed: number;
+  /** Double Trouble. */ crews: number;
+  /** Hot Potato: the longest fuse, and the pause before it can be passed on. */ fuse: number; passCd: number;
+  /** Toy Royale: health, loot and storm compared with normal, starting blocks, and the second chance. */ hp: number; loot: number; storm: number; blocks: number; second: boolean;
 }
 export const DEFAULTS: Settings = {
   map: 'playroom', mode: 'classic', camera: 'choice', part: 'any', fakes: 1, bots: 6, botSkill: 1,
   speed: 1, toyVision: 1, fakeVision: 1.4, killCd: 30, killRange: 1.9,
   meetings: 1, meetingCd: 15, discuss: 15, vote: 60, anonVotes: false, confirmEject: true,
   taskBar: 'always', visualTasks: true, common: 1, short: 3, long: 1, roundTime: 180, hideTime: 12, voice: 'near',
+  catchCd: 9, holes: 2, curse: 2.4, spread: 2.2, morphs: 10, battery: 55, cells: 1, bosses: 1, bossHp: 1, bossSpeed: 1, crews: 2, fuse: 15, passCd: 1.5, hp: 100, loot: 1, storm: 1, blocks: 2, second: true,
 };
+/** These belong to the lobby. Everything else belongs to the mode, and changes with it. */
+export const SHARED = ['map', 'mode', 'camera', 'part', 'bots', 'botSkill', 'voice'] as const;
+const PRESET: Record<Mode, Partial<Settings>> = {
+  classic: {}, hide: { catchCd: 9 }, recall: { catchCd: 14, roundTime: 90 }, infection: { roundTime: 60 }, prop: { catchCd: 13 }, royale: { roundTime: 210 }, potato: {}, double: { catchCd: 7 }, midnight: { catchCd: 8 }, boss: { catchCd: 6 },
+};
+/** The part of the settings that belongs to a mode. */
+export function modeOnly(s: Partial<Settings>): Partial<Settings> { const o: any = { ...s }; for (const k of SHARED) delete o[k]; return o; }
+/** How a mode is meant to be played. */
+export const forMode = (m: Mode, map?: Settings['map']): Partial<Settings> => { const big = m === 'royale' && map && Object.hasOwn(MAPS, map) ? MAPS[map].royale : undefined; return { ...modeOnly(DEFAULTS), ...(Object.hasOwn(PRESET, m) ? PRESET[m] : {}), ...(big ? { roundTime: big.round } : {}) }; };
+/** How many hunters, counterfeits or giants really play. A few toys always have to be left to catch. */
+export function badGuys(s: Settings, n: number, bots = n): number { return s.mode === 'boss' ? Math.max(1, Math.min(s.bosses, bots, n - 1)) : Math.max(1, Math.min(s.fakes, Math.floor(s.mode === 'classic' ? (n - 1) / 2 : n / 3))); }
 export const RANGES: Partial<Record<keyof Settings, [number, number, number]>> = {
   fakes: [1, 3, 1], bots: [0, 9, 1], botSkill: [0, 2, 1], speed: [0.75, 1.75, 0.25], toyVision: [0.5, 2, 0.25], fakeVision: [0.5, 2.5, 0.25],
   killCd: [10, 60, 5], killRange: [1.4, 2.8, 0.1], meetings: [0, 5, 1], meetingCd: [0, 60, 5], discuss: [0, 60, 5], vote: [15, 180, 15],
-  common: [0, 2, 1], short: [0, 6, 1], long: [0, 3, 1], roundTime: [90, 360, 30], hideTime: [5, 30, 1],
+  common: [0, 2, 1], short: [0, 6, 1], long: [0, 3, 1], roundTime: [60, 600, 15], hideTime: [5, 45, 1],
+  catchCd: [2, 30, 1], holes: [0, 6, 1], curse: [1, 5, 0.2], spread: [1.6, 3.6, 0.2], morphs: [0, 10, 1], battery: [20, 120, 5], cells: [0, 2, 0.25], bosses: [1, 3, 1], bossHp: [0.4, 1.6, 0.1], bossSpeed: [0.8, 1.4, 0.1],
+  crews: [2, 4, 1], fuse: [6, 30, 1], passCd: [0.5, 5, 0.5], hp: [50, 200, 25], loot: [0.5, 2, 0.25], storm: [0.5, 3, 0.25], blocks: [0, 6, 1],
 };
 export function cleanSettings(s: any): Settings {
   const o: any = { ...DEFAULTS };
@@ -36,8 +59,8 @@ export function cleanSettings(s: any): Settings {
     const v = s?.[k]; if (v === undefined || typeof v !== typeof DEFAULTS[k]) continue;
     const r = RANGES[k]; o[k] = r ? Math.min(r[1], Math.max(r[0], Number.isFinite(v) ? v : (DEFAULTS[k] as number))) : v;
   }
-  if (!MAP_IDS.includes(o.map)) o.map = 'playroom';
   if (!Object.hasOwn(MODES, o.mode)) o.mode = 'classic';
+  if (!mapsFor(o.mode).includes(o.map)) o.map = 'playroom';
   if (!['choice', 'top', 'first'].includes(o.camera)) o.camera = 'choice';
   if (!['any', 'toy', 'fake'].includes(o.part)) o.part = 'any';
   if (!['off', 'near', 'all'].includes(o.voice)) o.voice = 'near';

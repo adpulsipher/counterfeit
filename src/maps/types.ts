@@ -22,6 +22,7 @@ export interface FixPoint { x: number; y: number; r?: number }
 export interface MapDef {
   /** Stretches the wait between breaks on maps where toys are often alone. */ pace?: number;
   zone?: {id:import('./expansion').Destination; centers:V2[]; pads:{x:number;y:number;dest:FixPoint}[]; shine:string; half:number[][]; roofs:[number,number,number,number][]};
+  /** Only for Toy Royale: the round length it suggests in seconds, and how far toys can see. */ royale?: { round: number; sight: number };
   id: MapId; name: string; blurb: string; featureName: string; feature: string;
   rooms: RoomDef[]; props: PropDef[]; stations: Station[]; tasks: TaskDef[]; vents: VentDef[]; cams: CamDef[]; lamps: LampDef[];
   button: { x: number; y: number }; spawnR: number;

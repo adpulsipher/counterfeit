@@ -1,4 +1,4 @@
-import { MODES, grace, combat } from '../sim/modes';
+import { CREWS, MODES, grace, combat } from '../sim/modes';
 import { recordRound, rank } from './rewards';
 import { wheel, replay, podium, finale } from './theater';
 import { elimination } from '../render/show';
@@ -127,8 +127,8 @@ export class Hud {
     this.root.classList.toggle('critical',!!sab?.end||S.mode==='potato'&&fake&&!g.dead);
     if(arena&&el.length){
       const tag=S.mode==='potato'?(fake?'Pass it! ':g.player(arena.holder)?.name+' · ')+fmt(Math.max(0,arena.fuse-now)):
-        S.mode==='double'?(arena.crew[g.me]?'Blue crew':'Red crew'):
-        S.mode==='boss'?'Giant power '+Math.ceil(arena.power*100)+'%':
+        S.mode==='double'?(CREWS[arena.crew[g.me]]||CREWS[0])[0]+' crew':
+        S.mode==='boss'?(S.bosses>1?'Giants’ power ':'Giant power ')+Math.ceil(arena.power*100)+'%':
         S.mode==='midnight'&&!g.dead?(g.battery<=0?'Battery flat! Find a new one':'Battery '+Math.ceil(g.battery*100)+'%'):
         S.mode==='prop'&&!fake&&!g.dead?((g.ents.get(g.me)?.sp??1)<.1?'Disguised':'Stop to disguise'): '';
       if(tag)el[0].textContent=tag+'  ·  '+el[0].textContent;
@@ -159,7 +159,7 @@ export class Hud {
     const g = this.g, A = this.app, S = g.settings, bad = role === 'fake', me = g.player(g.me), rest = g.players.filter((p) => p.id !== g.me && (!bad || fakes.includes(p.id))), n = g.players.length, nf = S.mode === 'classic' ? Math.min(S.fakes, Math.max(1, Math.floor((n - 1) / 2))) : fakes.length; this.closeAll(); const L = rest.map((p) => p.cos), k = Math.floor(L.length / 2); if (me) L.splice(k, 0, me.cos); A.engine.stage.set('line', L); A.engine.stage.tint.set(bad ? '#ff5b4a' : '#ffcf8f'); if (bad) { (A.engine.stage as any).key.color.set('#ff6a52'); } A.mode = 'stage'; setMusic('off'); sfx.reveal(bad); const c = this.card(); const mode = S.mode;
     c.classList.add('revealRole');
     const title=mode==='classic'?(bad?'You are a counterfeit':'You are a real toy'):
-      mode==='boss'?'Stop the giant':combat(mode)?MODES[mode][0]:
+      mode==='boss'?(fakes.length>1?'Stop the '+fakes.length+' giants':'Stop the giant'):combat(mode)?MODES[mode][0]:
       mode==='potato'?(bad?'You have the fuse':'Dodge the fuse'):
       bad?'You are a hunter':mode==='prop'?'Blend in':'Stay alive';
     const goal=mode==='classic'?(bad?'Break the real toys and avoid getting caught.':'Finish your tasks and find the '+nf+' counterfeit'+(nf===1?'':'s')+'.'):MODES[mode][1];

@@ -3,7 +3,7 @@ import type { Royale } from './royale';
 import type { Persona } from './language';
 import { BASE_SPEED } from './host';
 import { type V2, clamp, dist } from '../core/geom';
-import { GUNS, MAX_HP, REACH, type GunId, type Loot } from './guns';
+import { GUNS, REACH, type GunId, type Loot } from './guns';
 
 const R = Math.random, turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** The distance each gun likes to fight at. */
@@ -91,7 +91,7 @@ export class RoyaleBot {
     // the storm comes first
     const late = t > z.t0 - 4 - dist(me.x, me.y, z.nx, z.ny) / 6, out = !br.safe(me.x, me.y, 0.5); if (out || (late && dist(me.x, me.y, z.nx, z.ny) > Math.max(1, z.nr - 1))) { if (this.going === 'zone' && this.path.length) return; for (let i = 0; i < 12; i++) { const a = R() * 6.28, d = Math.sqrt(R()) * z.nr * 0.75, q = w.nearFree(z.nx + Math.cos(a) * d, z.ny + Math.sin(a) * d); if (dist(q[0], q[1], z.nx, z.ny) < Math.max(1.2, z.nr)) { if (k.heal && out) br.act(me, { a: 'heal' }); this.go('zone', q[0], q[1]); return; } } this.go('zone', ...w.nearFree(z.nx, z.ny)); return; }
     if (hot) return; const near = [...this.seen].filter(([, s]) => t - s.t < 5).sort((a, b) => dist(a[1].x, a[1].y, me.x, me.y) - dist(b[1].x, b[1].y, me.x, me.y))[0];
-    if (k.heal) { this.path = []; return; } if (k.kits > 0 && k.hp <= MAX_HP - 40 && k.hurtAt < t - 1.6) { this.path = []; br.act(me, { a: 'heal' }); return; }
+    if (k.heal) { this.path = []; return; } if (k.kits > 0 && k.hp <= h.settings.hp * 0.6 && k.hurtAt < t - 1.6) { this.path = []; br.act(me, { a: 'heal' }); return; }
     const g = k.guns[k.cur]; if (g && !k.rl && g.m < GUNS[g.g].mag * 0.6) br.reload(me);
     // things worth having that are in view, and chests in this room
     let bx = 0, by = 0, bk = '', bs = 0.5; for (const l of br.loot.values()) { const d = dist(l.x, l.y, me.x, me.y); if (d > 14) continue; const v = this.worth(l) - d; if (v > bs && br.safe(l.x, l.y) && (d < 3 || w.los(me.x, me.y, l.x, l.y, h.gt))) { bs = v; bx = l.x; by = l.y; bk = 'loot' + l.i; } }

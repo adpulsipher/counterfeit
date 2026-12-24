@@ -7,7 +7,7 @@ import type { Cosmetics } from '../data/items';
 import { LOBBY } from '../maps/lobby';
 import { MODELS } from '../render/props';
 import { toyMat } from '../render/materials';
-import { shapes } from '../sim/modes';
+import { CREWS, shapes } from '../sim/modes';
 
 export class Spectacle {
   private meshes=new Map<string,T.Mesh>();
@@ -120,7 +120,7 @@ export class Spectacle {
     }
     if(m==='double'){
       const team=g.st?.arena?.crew[id]??0;
-      const ring=this.mesh('team-'+id,()=>new T.Mesh(new T.RingGeometry(.62,.72,32),new T.MeshBasicMaterial({color:team?0x44dfff:0xff4e69,side:T.DoubleSide})));
+      const ring=this.mesh('team-'+id+team,()=>new T.Mesh(new T.RingGeometry(.62,.72,32),new T.MeshBasicMaterial({color:(CREWS[team]||CREWS[0])[1],side:T.DoubleSide})));
       ring.position.set(e.x,.09,e.y);ring.rotation.x=-Math.PI/2;
     }
     return false;

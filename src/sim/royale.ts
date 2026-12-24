@@ -1,7 +1,7 @@
 import type { Host, P } from './host';
 import type { RoomDef } from '../maps/types';
 import { clamp, dist, shuffle } from '../core/geom';
-import { AMMO, BREAK_CD, GLIDE, REGLIDE, GUNS, HEAL, MAX_ARMOUR, MAX_BLOCKS, MAX_HP, MAX_KITS, REACH, SLOTS, WALL_HP, WALL_LIFE, cross, gunDmg, gunReload, pushOut, spreadOf, wallEnds, zoneAt, type AmmoId, type BrAct, type BrEvent, type Chest, type GunId, type How, type Kit, type Loot, type Wall, type Zone } from './guns';
+import { AMMO, BREAK_CD, GLIDE, REGLIDE, GUNS, HEAL, MAX_ARMOUR, MAX_BLOCKS, MAX_KITS, REACH, SLOTS, WALL_HP, WALL_LIFE, cross, gunDmg, gunReload, pushOut, spreadOf, wallEnds, zoneAt, type AmmoId, type BrAct, type BrEvent, type Chest, type GunId, type How, type Kit, type Loot, type Wall, type Zone } from './guns';
 import { RoyaleBot } from './royalebots';
 import { reach } from './reach';
 
@@ -22,9 +22,9 @@ export class Royale {
   /** For the balance simulator. */
   tally: Record<string, number> = {};
   constructor(private h: Host, private list: P[]) {
-    const w = h.world, cx = (w.minX + w.maxX) / 2, cy = (w.minY + w.maxY) / 2; this.r0 = Math.hypot(w.maxX - w.minX, w.maxY - w.minY) / 2 + 2; this.landBy = h.playAt + GLIDE; this.round = h.settings.roundTime * 1.2;
-    this.zone = { x: cx, y: cy, r: this.r0, nx: cx, ny: cy, nr: this.r0, t0: this.landBy, t1: this.landBy + 1, dps: 1, n: -1 }; this.nextZone(this.landBy);
-    for (const p of list) { this.packs.set(p, { hp: MAX_HP, ar: 0, guns: Array(SLOTS).fill(null), cur: 0, ammo: { darts: 0, corks: 0, marbles: 0, rockets: 0 }, kits: 0, blocks: 2, air: true, land: this.landBy, spare: true, rl: null, heal: null, next: 0, dirty: true, by: null, byAt: 0, hist: [], place: 0, shown: '', hurtAt: 0 }); if (p.mind) this.bots.set(p, new RoyaleBot(h, this, p, p.mind.persona)); }
+    const w = h.world, cx = (w.minX + w.maxX) / 2, cy = (w.minY + w.maxY) / 2; this.r0 = Math.hypot(w.maxX - w.minX, w.maxY - w.minY) / 2 + 2; this.landBy = h.playAt + GLIDE; this.round = h.settings.roundTime;
+    this.zone = { x: cx, y: cy, r: this.r0, nx: cx, ny: cy, nr: this.r0, t0: this.landBy, t1: this.landBy + 1, dps: h.settings.storm, n: -1 }; this.nextZone(this.landBy);
+    for (const p of list) { this.packs.set(p, { hp: h.settings.hp, ar: 0, guns: Array(SLOTS).fill(null), cur: 0, ammo: { darts: 0, corks: 0, marbles: 0, rockets: 0 }, kits: 0, blocks: h.settings.blocks, air: true, land: this.landBy, spare: h.settings.second, rl: null, heal: null, next: 0, dirty: true, by: null, byAt: 0, hist: [], place: 0, shown: '', hurtAt: 0 }); if (p.mind) this.bots.set(p, new RoyaleBot(h, this, p, p.mind.persona)); }
     this.stock();
   }
   pack(p: P) { return this.packs.get(p)!; }
@@ -58,10 +58,11 @@ export class Royale {
   private ammo(a: AmmoId, k = 1): Omit<Loot, 'i' | 'x' | 'y'> { return { k: 'ammo', a, n: Math.ceil(AMMO[a].n * k) }; }
   private put(x: number, y: number, o: Omit<Loot, 'i' | 'x' | 'y'>) { const l: Loot = { i: ++this.n, x: +x.toFixed(2), y: +y.toFixed(2), ...o }; this.loot.set(l.i, l); return l; }
   private stock() {
+    const lots = (n: number) => Math.floor(n * this.h.settings.loot + R()); // the host can ask for more or less
     for (const r of this.h.map.rooms) if (!r.hall) {
       const p = r.poly; let area = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; area += p[i][0] * q[1] - q[0] * p[i][1]; } area = Math.abs(area) / 2;
-      for (let i = 0, n = 1 + (R() < area / 260 ? 1 : 0); i < n; i++) { const s = this.spot(r, 1.05); if (s) this.chests.push({ i: ++this.n, x: s[0], y: s[1], r: R() * 6.28, open: false }); }
-      for (let i = 0, n = 2 + (R() < area / 220 ? 1 : 0); i < n; i++) {
+      for (let i = 0, n = lots(1 + (R() < area / 260 ? 1 : 0)); i < n; i++) { const s = this.spot(r, 1.05); if (s) this.chests.push({ i: ++this.n, x: s[0], y: s[1], r: R() * 6.28, open: false }); }
+      for (let i = 0, n = lots(2 + (R() < area / 220 ? 1 : 0)); i < n; i++) {
         const s = this.spot(r, 0.5); if (!s) continue; const u = R();
         if (u < 0.4) { const g = this.gun('floor'); this.put(...s, g); this.around(s[0], s[1], [this.ammo(GUNS[g.g!].ammo, 0.7)]); }
         else this.put(...s, u < 0.66 ? { k: 'arm', n: 25 } : u < 0.78 ? { k: 'kit', n: 1 } : u < 0.88 ? { k: 'block', n: 2 } : this.ammo('darts'));
@@ -79,10 +80,10 @@ export class Royale {
   private spare(k: Pack) { return k.spare && this.zone.n < 2; }
   // ---------- the storm ----------
   private nextZone(from: number) {
-    const z = this.zone, n = z.n + 1, S = STORM[n]; if (!S) { this.zone = { x: z.nx, y: z.ny, r: 0, nx: z.nx, ny: z.ny, nr: 0, t0: from, t1: from + 1, dps: 18, n }; return; }
+    const z = this.zone, n = z.n + 1, S = STORM[n]; if (!S) { this.zone = { x: z.nx, y: z.ny, r: 0, nx: z.nx, ny: z.ny, nr: 0, t0: from, t1: from + 1, dps: 18 * this.h.settings.storm, n }; return; }
     const w = this.h.world, nr = this.r0 * S[2], room = Math.max(0, z.nr - nr); let c: [number, number] = w.nearFree(z.nx, z.ny);
     for (let i = 0; i < 80; i++) { const a = R() * 6.28, d = Math.sqrt(R()) * (n ? room : this.r0 * 0.42), x = z.nx + Math.cos(a) * d, y = z.ny + Math.sin(a) * d, q = w.roomAt(x, y); if (w.walkable(x, y) && q && (n < 2 || !q.hall)) { c = [x, y]; break; } }
-    const t0 = from + S[0] * this.round; this.zone = { x: z.nx, y: z.ny, r: z.nr, nx: c[0], ny: c[1], nr, t0, t1: t0 + S[1] * this.round, dps: S[3], n };
+    const t0 = from + S[0] * this.round; this.zone = { x: z.nx, y: z.ny, r: z.nr, nx: c[0], ny: c[1], nr, t0, t1: t0 + S[1] * this.round, dps: S[3] * this.h.settings.storm, n };
   }
   safe(x: number, y: number, pad = 0) { const z = zoneAt(this.zone, this.h.t); return dist(x, y, z.x, z.y) <= z.r - pad; }
 
@@ -100,7 +101,7 @@ export class Royale {
     if (m.a === 'fire') this.fire(p, m.d, m.s, p.bot ? 0 : clamp(t - m.t, 0, 0.4));
     else if (m.a === 'reload') this.reload(p);
     else if (m.a === 'swap') { const i = m.i | 0; if (i >= 0 && i < SLOTS && i !== k.cur) { k.cur = i; k.rl = k.heal = null; k.next = Math.max(k.next, t + 0.18); k.dirty = true; } }
-    else if (m.a === 'heal') { if (k.heal) k.heal = null; else if (k.kits > 0 && k.hp < MAX_HP) { k.heal = [t, t + HEAL]; k.rl = null; } k.dirty = true; }
+    else if (m.a === 'heal') { if (k.heal) k.heal = null; else if (k.kits > 0 && k.hp < h.settings.hp) { k.heal = [t, t + HEAL]; k.rl = null; } k.dirty = true; }
     else if (m.a === 'wall') this.build(p, m.d);
     else if (m.a === 'open') this.open(p, m.i);
     else if (m.a === 'take') { const l = this.loot.get(m.i); if (l && dist(l.x, l.y, p.x, p.y) < 2.6) this.take(p, l, true); }
@@ -154,7 +155,7 @@ export class Royale {
   private out(v: P, by: P | null, how: How) {
     const h = this.h, k = this.pack(v); if (!v.alive) return; const again = this.spare(k); k.place = h.alive().length; if (k.place <= 1 && !again) { k.hp = 1; k.place = 0; return; } // the last toy standing cannot fall
     const l: Omit<Loot, 'i' | 'x' | 'y'>[] = k.guns.filter((g) => g).map((g) => ({ k: 'gun', g: g!.g, r: g!.r, m: g!.m })); for (const a in k.ammo) if (k.ammo[a as AmmoId] > 0) l.push({ k: 'ammo', a: a as AmmoId, n: k.ammo[a as AmmoId] }); if (k.kits) l.push({ k: 'kit', n: k.kits }); if (k.blocks) l.push({ k: 'block', n: k.blocks });
-    k.guns = k.guns.map(() => null); k.rl = k.heal = null; if (!again) h.fall(v, by, how === 'break'); else { if (by) by.kills++; h.arena.replay.events.push([Math.round(h.gt), by?.id || v.id, v.id]); h.all({ k: 'fx', e: 'kill', x: v.x, y: v.y, id: v.id, f: how === 'break' ? by?.cos.finisher : undefined }); } if (l.length) this.all({ e: 'add', loot: this.around(v.x, v.y, l) }); this.all({ e: 'out', id: v.id, by: by?.id || '', how, left: h.alive().length, back: again }); if (again) { Object.assign(k, { spare: false, air: true, land: h.t + REGLIDE, hp: MAX_HP, ar: 0, kits: 0, blocks: 2, cur: 0, ammo: { darts: 0, corks: 0, marbles: 0, rockets: 0 }, hist: [], by: null, place: 0, dirty: true }); h.dropSeat(v); v.vent = -1; this.bots.get(v)?.again(); this.tally.spring = (this.tally.spring || 0) + 1; } this.tally['out ' + how] = (this.tally['out ' + how] || 0) + 1;
+    k.guns = k.guns.map(() => null); k.rl = k.heal = null; if (!again) h.fall(v, by, how === 'break'); else { if (by) by.kills++; h.arena.replay.events.push([Math.round(h.gt), by?.id || v.id, v.id]); h.all({ k: 'fx', e: 'kill', x: v.x, y: v.y, id: v.id, f: how === 'break' ? by?.cos.finisher : undefined }); } if (l.length) this.all({ e: 'add', loot: this.around(v.x, v.y, l) }); this.all({ e: 'out', id: v.id, by: by?.id || '', how, left: h.alive().length, back: again }); if (again) { Object.assign(k, { spare: false, air: true, land: h.t + REGLIDE, hp: h.settings.hp, ar: 0, kits: 0, blocks: h.settings.blocks, cur: 0, ammo: { darts: 0, corks: 0, marbles: 0, rockets: 0 }, hist: [], by: null, place: 0, dirty: true }); h.dropSeat(v); v.vent = -1; this.bots.get(v)?.again(); this.tally.spring = (this.tally.spring || 0) + 1; } this.tally['out ' + how] = (this.tally['out ' + how] || 0) + 1;
   }
   /** Where a toy was a moment ago, so people hit what they saw on their own screen. */
   private was(p: P, lag: number): [number, number] { if (lag <= 0) return [p.x, p.y]; const H = this.pack(p).hist, t = this.h.t - lag; for (let i = H.length - 1; i > 0; i--) if (H[i - 1][0] <= t) { const a = H[i - 1], b = H[i], k = clamp((t - a[0]) / Math.max(0.001, b[0] - a[0]), 0, 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; } return [p.x, p.y]; }
@@ -187,7 +188,7 @@ export class Royale {
       if (k.air) { if (t >= k.land) this.land(p); if (k.dirty) this.sendKit(p); continue; }
       k.hist.push([t, p.x, p.y]); while (k.hist.length > 2 && k.hist[1][0] < t - 0.6) k.hist.shift();
       const s = k.guns[k.cur]; if (k.rl && t >= k.rl[1]) { if (s) { const a = GUNS[s.g].ammo, n = Math.min(GUNS[s.g].mag - s.m, k.ammo[a]); s.m += n; k.ammo[a] -= n; } k.rl = null; k.dirty = true; } else if (s && s.m <= 0 && !k.rl && !k.heal && k.ammo[GUNS[s.g].ammo] > 0) this.reload(p);
-      if (k.heal && t >= k.heal[1]) { k.heal = null; k.kits--; k.hp = Math.min(MAX_HP, k.hp + 50); k.dirty = true; }
+      if (k.heal && t >= k.heal[1]) { k.heal = null; k.kits--; k.hp = Math.min(h.settings.hp, k.hp + 50); k.dirty = true; }
       if (p.vent < 0) for (const l of this.loot.values()) if (Math.abs(l.x - p.x) < 1.15 && Math.abs(l.y - p.y) < 1.15 && this.wants(p, l)) this.take(p, l);
     }
     this.fly(dt); for (const q of [...this.walls]) if (t > (this.wallEnd.get(q.i) ?? 0)) this.drop(q);

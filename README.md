@@ -27,6 +27,7 @@ Run `node --import tsx --test tools/factorytest.mjs` to check the journal and de
 
 - Thirteen maps, each with its own trick: The Playroom (a train you can ride), The Toy Workshop (conveyors and a turning hub), The Attic (pools of moonlight), Pirate Ship (rolling deck, tides and cannons), Space Station (airlocks and a spinning tunnel), Dinosaur Island (roaming dinosaurs and a volcano), Toy City (traffic, buses and rooftop lifts), Haunted Dollhouse (furniture that moves, mirrors, flickering lights), Candy Factory (belts, a chocolate river, a mixer), Water Park (slides, waves and a lazy river), Arcade World (cabinets that link up), Giant Supermarket (carts, shelves to climb, boxes to hide in), Wild West Town (a train, saloon doors and mine carts).
 - Ten modes: Classic, Hide and seek, Recall, Infection, Prop hunt, Toy royale, Hot potato, Double trouble, Midnight, Boss battle.
+- The game settings follow the mode: giants and their strength in Boss battle, storm, loot and health in Toy royale, 2 to 4 crews in Double trouble, battery life in Midnight, fuse length in Hot potato and so on. Each mode remembers its own.
 - On phones, play sideways for the best view. Android has a full screen button that turns the screen for you; on an iPhone, turn the phone and add the game to the home screen to hide the browser bars.
 - Bots only blame someone for a break they could really tell apart. In a pile of toys, everyone in it looks guilty.
 - Toy Royale is a full battle royale: umbrella drop, chests, five toy guns in five rarities, ammo, armour, repair kits, block walls, a dodge, special deliveries, a moving storm and one second chance. Close up you can still break a toy; armour takes the first break.
@@ -63,7 +64,7 @@ npm run dev
 | `src/client`, `src/ui`, `src/tasks` | Controls, screens, minigames |
 | `src/net` | Online (PeerJS), LAN, QR pairing, voice |
 | `lan` | The LAN launchers |
-| `tools` | Checks: `mapcheck.ts`, `modes.ts`, `killer.ts`, `fuzz.ts`, `monkey.mjs`, `net.mjs`, `looks.mjs` and others |
+| `tools` | Checks: `mapcheck.ts`, `modes.ts`, `settings.ts`, `killer.ts`, `fuzz.ts`, `monkey.mjs`, `net.mjs`, `looks.mjs` and others |
 
 To rename the game, change `GAME_NAME` in `src/config.ts`, the title in `index.html` and the names in `public/manifest.webmanifest`.
 

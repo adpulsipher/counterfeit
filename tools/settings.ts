@@ -1,0 +1,21 @@
+// Plays every mode with its settings at both ends and at random, and checks the rules followed them. npx tsx tools/settings.ts [seed] [random games per mode] [mode,mode]
+import { Host } from '../src/sim/host'; import { DEFAULTS, RANGES, badGuys, cleanSettings, forMode, modeOnly, type Settings } from '../src/sim/protocol'; import { MODES } from '../src/sim/modes'; import { mapsFor } from '../src/maps';
+let r = +(process.argv[2] || 1) * 7919; const extra = +(process.argv[3] || 4), R = () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648); let bad = 0, games = 0; const err = (m: string) => { bad++; console.log('  !!', m); };
+const own = Object.keys(modeOnly(DEFAULTS)).filter((k) => (RANGES as any)[k]), set = (f: (q: number[]) => number) => Object.fromEntries(own.map((k) => [k, f((RANGES as any)[k])]));
+function play(mode: string, what: string, over: any) {
+  const list = mapsFor(mode), map = list[Math.floor(R() * list.length)], h = new Host(() => {}) as any; h.settings = cleanSettings({ ...DEFAULTS, ...forMode(mode as any), map, mode, bots: 9, ...over }); const S: Settings = h.settings; h.syncBots(); h.hostId = [...h.players.keys()][0]; const tag = `${mode} ${what} on ${map}`;
+  let end = '', y = '', kills = 0, lastKc = 0; h.onOver = (a: string, b: string) => { end = a; y = b; }; if (!h.start()) return err(tag + ' would not start'); games++; const all = [...h.players.values()] as any[], fakes = all.filter((p) => p.role === 'fake').length, st = h.arena.state;
+  if (mode === 'double' ? new Set(Object.values(st.crew)).size !== S.crews : mode === 'potato' ? fakes !== 1 : mode !== 'royale' && fakes !== badGuys(S, all.length)) err(`${tag}: wrong sides, ${fakes}`);
+  if (mode === 'boss' && fakes !== S.bosses) err(`${tag}: ${fakes} giants, wanted ${S.bosses}`); if (mode === 'royale' && all.some((p) => h.arena.br.pack(p).hp !== S.hp || h.arena.br.pack(p).blocks !== S.blocks || h.arena.br.pack(p).spare !== S.second)) err(tag + ': wrong kit');
+  const len = h.roundEnd - h.playAt; if (mode !== 'classic' && mode !== 'royale' && Math.abs(len - S.roundTime) > S.hideTime + 0.1) err(`${tag}: round is ${len}s, wanted ${S.roundTime}`);
+  const cap = mode === 'classic' ? 3000 : S.roundTime + 200; while (!end && h.gt < cap) { h.tick(0.05); for (const p of all) if (!Number.isFinite(p.x + p.y + p.kc)) return err(tag + ' position lost'); } void kills; void lastKc;
+  if (!end) err(`${tag} never finished (${h.alive().length} left)`); return { end, t: h.gt, y };
+}
+for (const mode of (process.argv[4] || Object.keys(MODES).join()).split(',')) {
+  const o: string[] = []; const go = (w: string, v: any) => { const q = play(mode, w, v); if (q) o.push(`${w} ${q.end} ${q.t.toFixed(0)}s`); };
+  go('normal', {}); go('lowest', { ...set((q) => q[0]), second: false }); go('highest', { ...set((q) => q[1]), second: true }); for (let i = 0; i < extra; i++) go('random', { ...set((q) => q[0] + Math.floor(R() * ((q[1] - q[0]) / q[2] + 1)) * q[2]), second: R() < 0.5 }); console.log(mode.padEnd(10), o.join(', '));
+}
+// a mode picked in the lobby brings its own rules, and old or broken saves still load
+{ const h = new Host(() => {}) as any; h.onMessage('a', { k: 'hello', name: 'A', uid: 'a', cos: {} }); h.hostId = 'a'; const put = (s: any) => h.onMessage('a', { k: 'settings', s }); put({ mode: 'boss' }); put({ bosses: 3, bots: 0 }); if ([...h.players.values()].filter((p: any) => p.bot).length !== 3) err('three giants need three bots'); if (!h.start()) err('boss with 3 giants and one person'); if ([...h.players.values()].some((p: any) => !p.bot && p.role === 'fake')) err('a person became a giant'); h.toLobby(); put({ mode: 'recall' }); if (h.settings.roundTime !== 90 || h.settings.catchCd !== 14) err('recall rules did not load'); put({ mode: 'recall', roundTime: 300 }); if (h.settings.roundTime !== 300) err('own rules lost');
+  for (const s of [null, 5, {}, { mode: 'nope', map: '__proto__', bosses: 'x', crews: 1e9, second: 3, fuse: NaN }]) { const c = cleanSettings(s) as any; for (const k in RANGES) { const q = (RANGES as any)[k]; if (!(c[k] >= q[0] && c[k] <= q[1])) err('bad ' + k); } if (typeof c.second !== 'boolean' || c.map !== 'playroom') err('bad save'); } }
+console.log(games, 'games,', bad ? bad + ' problems' : 'all good'); process.exit(bad ? 1 : 0);
