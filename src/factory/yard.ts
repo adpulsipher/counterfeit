@@ -3,6 +3,7 @@ import { Geo, gearShape, starShape } from '../render/geo';
 import { cv, texMat, toyMat, shade } from '../render/materials';
 import { boards } from '../render/shopset';
 import { Toy } from '../render/toy';
+import { Stroll } from '../render/stroll';
 import { rng } from '../core/geom';
 import type { Engine } from '../render/engine';
 import type { Cosmetics } from '../data/items';
@@ -165,11 +166,11 @@ export function yard(e: Engine, plant: Plant, look: Cosmetics) {
   interface Chip { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: string; home: boolean; r: number; s: number } const bits: Chip[] = [], calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   function burst(x: number, y: number, z: number, n: number, colors: string[], home = false, power = 1) { if (calm) n = Math.ceil(n / 4); for (let i = 0; i < n && bits.length < 220; i++) { const a = Math.random() * 6.283, v = (1.2 + Math.random() * 2.4) * power; bits.push({ x, y, z, vx: Math.cos(a) * v, vy: 2.6 + Math.random() * 3.4 * power, vz: Math.sin(a) * v, life: home ? 0.9 + Math.random() * 0.35 : 1.3 + Math.random() * 0.5, c: colors[i % colors.length], home, r: Math.random() * 6, s: 0.8 + Math.random() * 0.7 }); } }
   // ---------- you ----------
-  const me = new Toy(look, true), P = me.root.position, goal = new T.Vector3(-1.5, 0, 1.6), keys = new Set<string>(); let held: [number, number] | null = null; me.root.scale.setScalar(1.22); me.shadows(true); scene.add(me.root); if (me.pal) scene.add(me.pal); P.copy(goal); let yaw = Math.PI / 2, focus = P.x, moving = 0, spin = 0; const ray = new T.Raycaster(), floor = new T.Plane(new T.Vector3(0, 1, 0), 0), nd = new T.Vector2();
+  const me = new Toy(look, true), P = me.root.position, goal = new T.Vector3(-1.5, 0, 1.6), keys = new Set<string>(); let held: [number, number] | null = null; me.root.scale.setScalar(1.22); me.shadows(true); scene.add(me.root); if (me.pal) scene.add(me.pal); P.copy(goal); const legs = new Stroll(); let focus = P.x, spin = 0; const ray = new T.Raycaster(), floor = new T.Plane(new T.Vector3(0, 1, 0), 0), nd = new T.Vector2();
   const project = (x: number, y: number, z: number): [number, number, boolean] => { V.set(x, y, z).project(cam); return [(V.x * 0.5 + 0.5) * e.w, (0.5 - V.y * 0.5) * e.h, V.z < 1 && Math.abs(V.x) < 1.12 && Math.abs(V.y) < 1.1]; };
   const partAt = (p: Part) => [spot(p.hall, Math.max(p.from, p.x)), TOP, BELT] as const;
   return {
-    keys, sync, pads, burst, project, at: P, get focus() { return focus; }, get walking() { return moving > 0.1; },
+    me, keys, sync, pads, burst, project, at: P, get focus() { return focus; }, get steps() { return me.steps; },
     get hall() { return Math.max(-1, Math.min(plant.halls - 1, Math.round(P.x / WIDE))); },
     hold(x: number, y: number) { held = [x, y]; }, release() { held = null; },
     /** The golden toy or counterfeit under a finger, if there is one. */
@@ -180,9 +181,8 @@ export function yard(e: Engine, plant: Plant, look: Cosmetics) {
     frame(dt: number) {
       t += dt; const w = plant.w, run = plant.has('perk10') ? 9.6 : 6.4, right = plant.halls * WIDE - 8.7;
       let dx = +(keys.has('KeyD') || keys.has('ArrowRight')) - +(keys.has('KeyA') || keys.has('ArrowLeft')), dz = +(keys.has('KeyS') || keys.has('ArrowDown')) - +(keys.has('KeyW') || keys.has('ArrowUp'));
-      if (held) { ray.setFromCamera(nd.set((held[0] / e.w) * 2 - 1, 1 - (held[1] / e.h) * 2), cam); const hit = ray.ray.intersectPlane(floor, V); if (hit) goal.copy(hit); } if (dx || dz) { const l = Math.hypot(dx, dz); goal.set(P.x + (dx / l) * 0.9, 0, P.z + (dz / l) * 0.9); }
-      goal.x = T.MathUtils.clamp(goal.x, -WIDE - 7.9, right); goal.z = T.MathUtils.clamp(goal.z, -1.15, 5); const far = Math.hypot(goal.x - P.x, goal.z - P.z), sp = far > 0.06 ? run : 0; moving += (sp - moving) * Math.min(1, dt * 14);
-      if (sp) { const a = Math.atan2(goal.z - P.z, goal.x - P.x); yaw += Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)) * Math.min(1, dt * 14); const s = Math.min(far, run * dt); P.x += ((goal.x - P.x) / far) * s; P.z += ((goal.z - P.z) / far) * s; } me.update(dt, moving * 0.72, yaw); me.followPal(dt, P.x, P.z, yaw);
+      if (held) { ray.setFromCamera(nd.set((held[0] / e.w) * 2 - 1, 1 - (held[1] / e.h) * 2), cam); const hit = ray.ray.intersectPlane(floor, V); if (hit) goal.copy(hit); }
+      const sp = legs.step(dt, P, goal, run, dx, dz, [-WIDE - 7.9, right, -1.15, 5]), yaw = legs.yaw; me.update(dt, sp, yaw); me.followPal(dt, P.x, P.z, yaw);
       for (const u of units.values()) { // machines land with a bounce and give a little kick when they work
         const q = Math.min(1, (t - u.born) / 0.62), s = q < 1 ? 1 - Math.pow(2, -9 * q) * Math.cos(q * 11) : 1; u.kick = Math.max(0, u.kick - dt * 5.5); const k = Math.sin(u.kick * 3.14) * 0.11; u.root.scale.set(s * (1 + k * 0.6), Math.max(0.01, s * (1 - k)), s * (1 + k * 0.6)); u.phase += dt * (u.hall < 0 ? 1 : 1 + plant.wound) * (u.how === 'z' ? 2.4 : 1.5); if (u.root.position.y || q < 1) u.root.position.y = (1 - Math.min(1, q * 2.4)) * 2.6;
         if (u.mover) { if (u.how === 'press') u.mover.position.y = u.y - Math.sin(u.kick * 3.14) * (u.hall < 0 ? 0.52 : 0.3) + (u.hall < 0 ? 0 : 0.05 * Math.sin(t * 4)); else (u.mover.rotation as any)[u.how!] = -u.phase; }
@@ -201,7 +201,7 @@ export function yard(e: Engine, plant: Plant, look: Cosmetics) {
       for (const [, m] of plates) { const q = Math.min(1, (t - m.userData.born) / 0.35), k = q * (m.userData.on ? 1 + Math.sin(t * 5) * 0.045 : 1); m.scale.set(k, 1, k); }
       n = 0; for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.life -= dt; if (b.life <= 0) { bits.splice(i, 1); continue; } if (b.home && b.life < 0.72) { const k = Math.min(1, dt * (5 + (0.72 - b.life) * 26)); b.x += (P.x - b.x) * k; b.y += (0.9 - b.y) * k; b.z += (P.z - b.z) * k; } else { b.vy -= 11 * dt; b.x += b.vx * dt; b.y = Math.max(0.06, b.y + b.vy * dt); b.z += b.vz * dt; if (b.y <= 0.06) { b.vy *= -0.35; b.vx *= 0.6; b.vz *= 0.6; } } b.r += dt * 9; const s = b.s * Math.min(1, b.life * 4); chips.setMatrixAt(n, M.compose(V.set(b.x, b.y, b.z), Q.setFromEuler(E.set(b.r, b.r * 0.7, 0)), S.setScalar(s))); chips.setColorAt(n++, K.set(b.c)); } chips.count = n; chips.instanceMatrix.needsUpdate = true; if (chips.instanceColor) chips.instanceColor.needsUpdate = true;
       // The camera leans the way you walk. A tall screen stands further back.
-      const lead = P.x + Math.cos(yaw) * (sp ? 1.1 : 0); focus += (lead - focus) * Math.min(1, dt * 4.5); cam.aspect = e.w / e.h; const D = Math.max(15.3, 11.4 / cam.aspect), up = cam.aspect < 1 ? 0.62 : 0.5; cam.position.set(focus, D * up + 2, D * 0.86 + P.z * 0.18); cam.lookAt(focus, cam.aspect < 1 ? 0.9 : 1.62, -0.9 + P.z * 0.12); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      focus += (P.x + legs.x * 0.2 - focus) * (1 - Math.exp(-dt * 5)); cam.aspect = e.w / e.h; const D = Math.max(15.3, 11.4 / cam.aspect), up = cam.aspect < 1 ? 0.62 : 0.5; cam.position.set(focus, D * up + 2, D * 0.86 + P.z * 0.18); cam.lookAt(focus, cam.aspect < 1 ? 0.9 : 1.62, -0.9 + P.z * 0.12); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       sun.position.set(focus - 6, 14, 8.5); sun.target.position.set(focus, 0, -1.5); lamp.position.set(focus, 4.4, 0.2); lamp.intensity = w.rush > 0 ? 52 + Math.sin(t * 6) * 8 : 34; lamp.color.set(w.rush > 0 ? '#ff9a4a' : '#ffb45e'); if (hi) e.r.shadowMap.needsUpdate = true; e.lens.draw(scene, cam, dt, { vignette: 0.42 });
     },
     dispose() { me.dispose(); geos.forEach((g) => g.dispose()); texs.forEach((m) => { (m as T.MeshStandardMaterial).map?.dispose(); m.dispose(); }); for (const m of [heap, bundles, slats, ducks, frauds, chips, ...made]) m.dispose(); sun.shadow.dispose(); },

@@ -1,3 +1,4 @@
+import { Stroll } from './stroll';
 import * as T from 'three';
 import { Geo, starShape } from './geo';
 import { Toy, palGeo } from './toy';
@@ -147,15 +148,12 @@ export function bedroom(e:Engine,d:Display){
     ray.ray.intersectPlane(floor,goal);
     return '';
   }
+  const legs=new Stroll();
   function frame(dt:number){
     t+=dt;
     const dx=+keys.has('KeyD')-+keys.has('KeyA'),dz=+keys.has('KeyS')-+keys.has('KeyW');
-    if(dx||dz)goal.copy(stand).add(new T.Vector3(dx,0,dz));
-    goal.x=T.MathUtils.clamp(goal.x,-5,3.51);goal.z=T.MathUtils.clamp(goal.z,-1.81,4.1);goal.y=.095;
-    const len=goal.distanceTo(stand);
-    if(len>.015){heading=Math.atan2(goal.z-stand.z,goal.x-stand.x);stand.lerp(goal,Math.min(1,dt*4.45/len));}
-    else heading=Math.PI/2;
-    player.root.position.copy(stand);player.update(dt,len>.015?4:0,heading);
+    const pace=legs.step(dt,stand,goal,4.3,dx,dz,[-5,3.51,-1.81,4.1]);if(pace<.2)legs.face(Math.PI/2,dt,5);heading=legs.yaw;
+    player.root.position.copy(stand);player.update(dt,pace,heading);
     exhibits.forEach((toy,i)=>{toy.update(dt,0,Math.PI/2+Math.sin(t*.86+i)*.242);if(Math.sin(t*1.7+i)>0.5)toy.wave((Math.sin(t*1.7+i)-.5)*2)});
     pets.forEach((m,i)=>{
       const a=t*.662+i*2.11;

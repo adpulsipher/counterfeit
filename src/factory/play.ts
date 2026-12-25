@@ -78,7 +78,7 @@ export function openPlay(app: App, root: HTMLElement) {
       if ((slow -= dt) <= 0 || fresh) { slow = 0.1; if (fresh) order.dataset.s = ''; fresh = false; list = plant.pads(); const all = spots(); Y.pads(all); paintTags(all); paint(); }
       const all = spots(); let now = '', best = 0.86; for (const s of all) { const d = Math.hypot(s.x - Y.at.x, s.z - Y.at.z); if (d < best) { best = d; now = s.id; } } if (now !== on) { on = now; if (!now) stuck = ''; else if (stuck && stuck !== now && !all.some((s) => s.id === stuck)) stuck = now; } if (now && now !== stuck && !busy()) step(now);
       if (Y.at.z < 0.3) for (const p of plant.parts) if (p.odd && Math.abs(Y.partAt(p)[0] - Y.at.x) < 0.7) { grab(p.id); break; }
-      if (Y.walking && (stepped -= dt) <= 0) { stepped = plant.has('perk10') ? 0.22 : 0.3; sfx.step(0.5); }
+      if (Y.steps !== stepped) { stepped = Y.steps; sfx.step(0.4); }
       Y.frame(dt); for (const s of all) { const e = tags.get(s.id); if (!e) continue; const [x, y, ok] = Y.project(s.x, 0.12, s.z > 1 ? s.z : s.z + 0.95); e.style.display = ok ? '' : 'none'; e.style.transform = `translate(-50%,${s.z > 1 ? '-50%' : '0'}) translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
       dial.style.setProperty('--w', plant.wound.toFixed(3)); if ((saveIn -= dt) <= 0) { saveIn = 5; save(); }
     },

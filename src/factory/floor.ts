@@ -1,3 +1,4 @@
+import { Stroll } from '../render/stroll';
 import * as T from 'three';
 import { Geo,gearShape,starShape } from '../render/geo';
 import { toyMat } from '../render/materials';
@@ -150,6 +151,7 @@ export function floor(e:Engine,look:Cosmetics){
   });
   const player=new Toy(look,true);scene.add(player.root);player.root.position.set(-9,0,2.2);
   const guests=new Map<string,Toy>(),keys=new Set<string>(),goal=new T.Vector3(-9,0,2.2);
+  const legs=new Stroll();
   let t=0,yaw=Math.PI/2,focus=-9,room=-1;
   function point(x:number,y:number){
     const ray=new T.Raycaster();ray.setFromCamera(new T.Vector2(x,y),cam);
@@ -161,12 +163,10 @@ export function floor(e:Engine,look:Cosmetics){
     const p=player.root.position;
     const axis=(a:string,b:string)=>Number(keys.has(a)||keys.has(b));
     const dx=axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft'),dz=axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
-    if(dx||dz)goal.set(p.x+dx*.32,0,p.z+dz*.32);
     const z=room>=0?inner:0;
     goal.x=room>=0?T.MathUtils.clamp(goal.x,centers[room]-3.85,centers[room]+3.85):T.MathUtils.clamp(goal.x,-13,13);
     goal.z=T.MathUtils.clamp(goal.z,z+.141,z+4.885);
-    const speed=p.distanceTo(goal)>.074?4.8:0;
-    if(speed){yaw=Math.atan2(goal.z-p.z,goal.x-p.x);p.lerp(goal,Math.min(1,dt*speed/p.distanceTo(goal)));}
+    const speed=legs.step(dt,p,goal,4.8,dx,dz,room>=0?[centers[room]-3.85,centers[room]+3.85,z+.141,z+4.885]:[-13,13,z+.141,z+4.885]);yaw=legs.yaw;
     player.update(dt,speed,yaw);
     toys.forEach((q,i)=>q.update(dt,0,Math.PI/2+.453*Math.sin(t*1.4+i)));
     const partyOn=factory.now()<factory.book.event;

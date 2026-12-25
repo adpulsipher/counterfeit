@@ -146,6 +146,7 @@ const GAIT: Record<string, { step: number; roll: number; bounce: number; arm: nu
 const mkBlob = () => new THREE.MeshBasicMaterial({ map: cv(64, 64, (c) => { const q = c.createRadialGradient(32, 32, 3, 32, 32, 31); q.addColorStop(0, 'rgba(10,4,20,.62)'); q.addColorStop(0.55, 'rgba(10,4,20,.36)'); q.addColorStop(1, 'rgba(10,4,20,0)'); c.fillStyle = q; c.fillRect(0, 0, 64, 64); }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 let blobM: THREE.MeshBasicMaterial | null = null, blobG: THREE.PlaneGeometry | null = null, preM: THREE.MeshBasicMaterial | null = null, ghostToy: Record<string, THREE.Material> = {};
 const ghostMat = (flat: boolean) => (ghostToy[String(flat)] ||= (() => { const m = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, transparent: true, opacity: 0.45, depthWrite: false }), { mat: true, flat }); return m; })());
+const hipV = new THREE.Vector3();
 export class Toy {
   root = new THREE.Group(); inner = new THREE.Group(); key: THREE.Mesh; pal: THREE.Mesh | null = null; kit: Kit; cos: Cosmetics; ghost = false; hold = false; phase = Math.random() * 9; palPos = new THREE.Vector3();
   private b = {} as Record<BoneName, THREE.Bone>; private body: THREE.SkinnedMesh; private skel: THREE.Skeleton; private fur: THREE.SkinnedMesh | null = null; private pre: THREE.SkinnedMesh | null = null; private extra: THREE.Mesh[] = []; private blob: THREE.Mesh | null = null; private crosses: THREE.Mesh | null = null; private mats: THREE.Material[] = [];
@@ -157,7 +158,7 @@ export class Toy {
   private design?:ReturnType<typeof unpack>;
   private get stride(){return GAIT[this.design?['captain','luna','robot','fox'][this.design.gait]:this.kit.id];}
   private legend?: (time: number, walk: number, speed: number, wave: number) => void;
-  private blinkAt = 1 + Math.random() * 3; private walk = Math.random() * 6; private spin = 0; private dead = false; private look = [0, 0, 0, 0]; private lookAt = 0; private wk = 0; private sway = 0; private lastA = 0; private waving = 0;
+  private blinkAt = 1 + Math.random() * 3; private walk = Math.random() * 6; private spin = 0; private dead = false; private look = [0, 0, 0, 0]; private lookAt = 0; private wk = 0; private sway = 0; private lastA = NaN; private waving = 0;
   constructor(cos: Cosmetics, public flat = false, broken = false, lod = flat || matQuality() > 1 ? 0 : 1) {
     this.cos = cos; const k = (this.kit = KITS[cos.toy] || KITS.captain), face = FACES[cos.face] || {}, hex = COLORS[cos.color].hex, hat = hatGeo(cos.hat, hex), G = kitGeo(k, lod), fin = finish(cos.finish, cos.color), eye = { iris: k.eyes[0].iris, ...face.eye }, tm = toyMat(flat);
     this.inner.scale.setScalar(k.scale); const B = this.b, J = k.joints, inv: THREE.Matrix4[] = [], rest: Partial<Record<BoneName, THREE.Vector3>> = {}, hang = (n: BoneName, par: THREE.Object3D, pj: number[]) => { const q = (B[n] = new THREE.Bone()), j = J[n]; q.position.set(j[0] - pj[0], j[1] - pj[1], j[2] - pj[2]); par.add(q); rest[n] = new THREE.Vector3(...j); };
@@ -186,18 +187,39 @@ export class Toy {
     if (this.pre) this.pre.visible = on&&!this.custom; this.body.renderOrder = on ? 3 : 0; if (this.fur) this.fur.visible = !on; if (this.blob) this.blob.visible = !on; const tm = toyMat(this.flat), gm = ghostMat(this.flat); for (const q of this.extra) { if (on && q.material === tm) { q.material = gm; q.renderOrder = 3; } else if (!on && q.material === gm) { q.material = tm; q.renderOrder = 0; } }
   }
   shadows(on: boolean) { this.body.castShadow = on; for (const m of this.extra) m.castShadow = on; if (this.pal) this.pal.castShadow = on; return this; }
-  /** Walk, look about, blink, turn the key. speed in world units a second, a = heading. */
+  /** Counts footfalls, so that a sound can land with the foot. */
+  steps = 0;
+  private lx = NaN; private lz = 0; private fx = 0; private fz = 1; private fast = 0; private slow = 0; private rate = 0; private lean = 0; private leanV = 0; private bank = 0; private bankV = 0; private duty = 0.6; private reach = 0.8; private run = 0;
+  /** Walk, look about, blink, turn the key. speed in world units a second, a = heading. Place the root first: the feet follow where it really went. */
   update(dt: number, speed: number, a: number) {
-    this.root.rotation.y = PI / 2 - a; let d = a - this.lastA; d = Math.atan2(S(d), Math.cos(d)); this.lastA = a; this.sway += (Math.max(-1, Math.min(1, dt > 0 ? -d / dt * 0.12 : 0)) - this.sway) * Math.min(1, dt * 7); this.phase += dt; this.wk += (Math.min(1, speed / 2.6) - this.wk) * Math.min(1, dt * 11); const G = this.stride; this.walk += dt * (5.4 + speed * 1.65) * G.pace * (this.wk > 0.03 ? 1 : 0); this.pose(dt, speed); this.flair.tick(dt,this.phase,speed,this.ghost);
+    this.root.rotation.y = PI / 2 - a; const G = this.stride, P = this.root.position, ease = (r: number) => 1 - Math.exp(-dt * r), cl = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+    let d = a - this.lastA; d = Math.atan2(S(d), Math.cos(d)); if (!(Math.abs(d) < 9) || dt < 0.004) d = 0; this.lastA = a; const rate = dt > 0 ? cl(d / dt, 12) : 0; this.rate += (rate - this.rate) * ease(12); this.sway += (cl(-rate * 0.12, 1) - this.sway) * ease(7); this.phase += dt;
+    // Which way it is really going, seen from its own front: people walk backwards and sideways too.
+    const mx = P.x - this.lx, mz = P.z - this.lz, m = Math.hypot(mx, mz); this.lx = P.x; this.lz = P.z; let fx = 0, fz = 1; if (speed > 0.3 && m > speed * dt * 0.35 && m < speed * dt * 3 + 0.2) { const c = Math.cos(a), s = S(a); fz = (mx * c + mz * s) / m; fx = (mx * s - mz * c) / m; } if (speed > 0.3) { this.fx += (fx - this.fx) * ease(13); this.fz += (fz - this.fz) * ease(13); }
+    // Weight: it tips into a start, sits back into a stop and banks round a bend, each on a spring so that it settles.
+    this.fast += (speed - this.fast) * ease(20); this.slow += (speed - this.slow) * ease(5.5); const lean = this.ghost ? 0 : cl((this.fast - this.slow) * 0.115, 0.3), bank = this.ghost ? 0 : cl(this.rate * Math.min(5, this.fast) * 0.011, 0.24);
+    for (let n = Math.ceil(dt / 0.02), q = Math.min(dt, 0.1) / Math.max(1, n), i = 0; i < Math.min(n, 6); i++) { this.leanV += ((lean - this.lean) * 170 - this.leanV * 15) * q; this.lean += this.leanV * q; this.bankV += ((bank - this.bank) * 150 - this.bankV * 16) * q; this.bank += this.bankV * q; }
+    // Stride: the longer the leg the longer the step, and past a jog both feet leave the floor.
+    const legs = speed / Math.max(0.1, this.kit.joints.legL[1] * this.kit.scale * this.root.scale.y), turning = speed < 0.3 && Math.abs(this.rate) > 1.3 ? Math.min(0.45, Math.abs(this.rate) * 0.09) : 0;
+    this.wk += (Math.max(Math.min(1, speed / 1.7), turning) - this.wk) * ease(speed > 0.3 ? 16 : 10); const was = Math.floor(this.walk / PI - 0.5);
+    if (speed > 0.15) { const beat = Math.min(3.25, 1.25 + legs * 0.165) * Math.sqrt(G.pace), cycle = legs / beat, reach = Math.min(1.02, cycle * 0.6), k = ease(14), run = Math.max(0, Math.min(1, (legs - 3) / 5)); this.reach += (reach - this.reach) * k; this.duty += (Math.max(0.22, Math.min(0.62, reach / cycle)) - this.duty) * k; this.run += (run - this.run) * k; this.walk += dt * beat * 2 * PI; } else if (turning) this.walk += dt * 9;
+    if (Math.floor(this.walk / PI - 0.5) !== was && this.wk > 0.25) this.steps++; this.pose(dt, speed); this.flair.tick(dt, this.phase, speed, this.ghost);
   }
   private pose(dt: number, speed: number) {
-    const B = this.b, G = this.stride, w = this.ghost ? 0 : this.wk, t = this.phase, tri = (v: number) => (G.stiff ? Math.max(-1, Math.min(1, v * 1.7)) : v), s = tri(S(this.walk)), c = tri(Math.cos(this.walk)), idle = 1 - w, br = S(t * 2.1), J = this.kit.joints, gl = this.ghost ? 1 : 0;
-    B.body.position.y = ((1 - Math.abs(s)) * G.bounce * w + gl * (0.26 + S(t * 2) * 0.06)); B.body.rotation.set(G.lean * w + gl * 0.12, s * G.twist * w, c * G.roll * w * 0.8 + this.sway * 0.06); const q = 0.012 * br * idle; B.body.scale.set(1 - q * 0.6, 1 + q, 1 - q * 0.6);
-    for (const [L, k, z] of [['L', 1, 1], ['R', -1, -1]] as ['L' | 'R', number, number][]) {
-      const leg = B[`leg${L}`], shin = B[`shin${L}`], arm = B[`arm${L}`], fore = B[`fore${L}`], f = s * k, lift = Math.max(0, c * k); leg.position.y = J[`leg${L}`][1] + B.body.position.y * 0.6 + lift * 0.03 * w; leg.rotation.set(-f * G.step * w - lift * 0.25 * w + gl * 0.45, 0, gl * z * 0.08); shin.rotation.x = lift * 0.85 * w + gl * 0.7;
-      arm.rotation.set(f * G.arm * w - (this.hold ? 1.45 : 0) + gl * 0.2, 0, z * (-0.07 * idle + 0.03 * br * idle + 0.05 * w + gl * 0.35)); fore.rotation.set(-(0.12 * idle + (0.45 + Math.max(0, -f) * 0.4) * w) - (this.hold ? 0.25 : 0), 0, 0);
+    const B = this.b, G = this.stride, w = this.ghost ? 0 : this.wk, t = this.phase, tri = (v: number) => (G.stiff ? Math.max(-1, Math.min(1, v * 1.7)) : v), s = tri(S(this.walk)), c = tri(Math.cos(this.walk)), idle = 1 - w, br = S(t * 2.1), J = this.kit.joints, gl = this.ghost ? 1 : 0, run = this.run * w, D = this.duty, L = J.legL[1], at = (((this.walk / (2 * PI) - 0.25) % 1) + 1) % 1;
+    // Running, the body is lowest over the planted foot and highest between steps. Walking, it is the other way about.
+    const hop = Math.cos((at - D / 2) * 4 * PI) * (1 - 2 * this.run), up = (0.5 + hop * 0.5) * G.bounce * w * (0.75 + run * 0.5) - 0.05 * L * w + gl * (0.26 + S(t * 2) * 0.06), tip = G.lean * w * 0.9 + run * 0.15 + this.lean, side = Math.max(-0.6, this.fz), rx = tip * side + gl * 0.12, rz = this.bank - tip * this.fx * 0.8 + c * G.roll * w * 0.8 + S(t * 0.9) * 0.016 * idle;
+    B.body.rotation.set(rx, s * G.twist * w * (1 + run * 0.4), rz); const q = 0.012 * br * idle - hop * 0.028 * run; B.body.scale.set(1 - q * 0.6, 1 + q, 1 - q * 0.6);
+    hipV.set(0, L, 0).applyEuler(B.body.rotation); B.body.position.set(-hipV.x, up + L - hipV.y, -hipV.z); // it bends at the hips, not at the floor
+    for (const [N, k, z] of [['L', 1, 1], ['R', -1, -1]] as ['L' | 'R', number, number][]) {
+      const leg = B[`leg${N}`], shin = B[`shin${N}`], arm = B[`arm${N}`], fore = B[`fore${N}`], f = s * k, u0 = (at + (k > 0 ? 0 : 0.5)) % 1; let p: number, h = 0, kick = 0;
+      if (u0 < D) p = 0.5 - u0 / D; else { const u = (u0 - D) / (1 - D); p = u * u * (3 - 2 * u) - 0.5; h = S(PI * Math.pow(u, 0.8)) * (0.13 + 0.2 * this.run); kick = S(PI * u) * (1 - u) * run * 0.7; }
+      p *= this.reach * L * w; h *= L * w; const hy = L + up, px = p * this.fz, a = L - J[`shin${N}`][1], b = L - a, ty = hy - h, far = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 1e-3, Math.hypot(px, ty))), bend = PI - Math.acos(Math.max(-1, Math.min(1, (a * a + b * b - far * far) / (2 * a * b)))), thigh = Math.atan2(px, ty) + Math.acos(Math.max(-1, Math.min(1, (a * a + far * far - b * b) / (2 * a * far))));
+      leg.position.y = hy; if (gl) { leg.rotation.set(0.45, 0, z * 0.08); shin.rotation.x = 0.7; } else { leg.rotation.set(-thigh, 0, Math.atan2(p * this.fx, ty)); shin.rotation.x = bend + kick; }
+      const swing = f * G.arm * w * (0.8 + run * 0.35) * side * (this.hold ? 0.2 : 1); arm.rotation.set(swing + (this.hold ? 0 : 0.24 * run) - (this.hold ? 1.45 : 0) + gl * 0.2 - this.lean * 0.5, 0, z * (-0.07 * idle + 0.03 * br * idle + (0.05 + 0.05 * run) * w + gl * 0.35) - this.bank * 0.4); fore.rotation.set(-(0.12 * idle + (0.38 + run * 0.32 + Math.max(0, -f) * 0.16) * w) - (this.hold ? 0.25 : 0), 0, 0);
     }
-    const scan = S(t * 0.7) * 0.18 + S(t * 0.31 + 2) * 0.12; B.head.rotation.set(-0.02 + 0.015 * br * idle - G.lean * 0.6 * w - gl * 0.1, G.stiff ? Math.round(scan * 6) / 6 * idle * 0.9 : scan * idle - s * G.twist * 0.6 * w, -c * G.roll * 0.5 * w - this.sway * 0.05);
+    // The head stays level and looks where it is about to go.
+    const scan = S(t * 0.7) * 0.18 + S(t * 0.31 + 2) * 0.12, ahead = Math.max(-0.4, Math.min(0.4, -this.rate * 0.06)); B.head.rotation.set(-0.02 + 0.015 * br * idle - rx * 0.72 + hop * 0.03 * run, (G.stiff ? Math.round(scan * 6) / 6 * idle * 0.9 : scan * idle) - s * G.twist * 0.7 * w + ahead, -rz * 0.65);
     if (this.kit.tailOf === 'body') B.tail.rotation.set(S(t * 1.3) * 0.06 + Math.abs(s) * 0.06 * w, S(t * (1.6 + 0)) * 0.16 * idle + c * 0.24 * w + this.sway * 0.5, 0); else if (this.kit.tailOf === 'head') B.tail.rotation.set(S(this.walk * 2) * 0.16 * w + S(t * 3) * 0.03, 0, c * 0.2 * w + this.sway * 0.35);
     this.legend?.(t, this.walk, w, this.waving);
     if (this.waving > 0) { const u = this.waving; B.armL.rotation.set(-0.25 * u, 0, 0.05 + u * 2.15); B.foreL.rotation.set(-0.15, 0, u * (0.35 + S(t * 11) * 0.38)); this.waving = 0; }

@@ -1,3 +1,4 @@
+import { Stroll } from './stroll';
 import * as T from 'three';
 import { Geo, starShape } from './geo';
 import { Toy, hatGeo, keyGeo, palGeo } from './toy';
@@ -69,19 +70,17 @@ export function toyshop(e:Engine,look:Cosmetics,stock:Item[]){
     return {...x,i,it,px,pz,y,halo};
   });
   const at=new T.Vector3(0,0,2.4),goal=at.clone(),keys=new Set<string>(),ray=new T.Raycaster(),floor=new T.Plane(new T.Vector3(0,1,0),0),p=new T.Vector3();
+  const legs=new Stroll(-PI/2);let stuck=0;
   let t=0,head=-PI/2,cx=0,cz=1,sp=0,near=-1,door=-1;
   function frame(dt:number){
     t+=dt;
     const dx=+(keys.has('KeyD')||keys.has('ArrowRight'))-+(keys.has('KeyA')||keys.has('ArrowLeft')),dz=+(keys.has('KeyS')||keys.has('ArrowDown'))-+(keys.has('KeyW')||keys.has('ArrowUp'));
-    if(dx||dz)goal.copy(at).add(p.set(dx,0,dz).normalize());
-    goal.x=T.MathUtils.clamp(goal.x,-11,11);goal.z=T.MathUtils.clamp(goal.z,-4.4,5);goal.y=0;
-    const len=goal.distanceTo(at),bx=at.x,bz=at.z;
-    if(len>.04){const a=Math.atan2(goal.z-at.z,goal.x-at.x);head+=Math.atan2(sin(a-head),cos(a-head))*Math.min(1,dt*12);at.addScaledVector(p.copy(goal).sub(at),Math.min(1,dt*5.2/len));}
+    const bx=at.x,bz=at.z,pace=legs.step(dt,at,goal,5,dx,dz,[-11,11,-4.4,5]);head=legs.yaw;
     const push=(x:number,z:number,r:number)=>{const ex=at.x-x,ez=at.z-z,d=Math.hypot(ex,ez)||.01;if(d<r){at.x=x+ex/d*r;at.z=z+ez/d*r;}};
     SPOTS.forEach(([x,z],i)=>i<10&&push(x,z,1.35));push(0,-.5,2.75);
     if(at.z>3.85&&Math.abs(at.x)<2.3)at.z=3.85;
-    const moved=Math.hypot(at.x-bx,at.z-bz)/Math.max(dt,.001);sp+=((len>.04?Math.min(5,moved):0)-sp)*Math.min(1,dt*12);
-    if(len>.04&&moved<.5&&!dx&&!dz)goal.copy(at);
+    const moved=Math.hypot(at.x-bx,at.z-bz)/Math.max(dt,.001);sp=Math.min(pace,moved+.3);
+    stuck=pace>1&&moved<.5&&!dx&&!dz?stuck+dt:0;if(stuck>.15)goal.copy(at);
     hero.root.position.copy(at);hero.update(dt,sp,head);if(hero.pal)hero.followPal(dt,at.x,at.z,head);
     keeper.update(dt,0,-PI/2+.3*sin(t*.7));if(t<2.6||Math.hypot(at.x,at.z-4)<2.4)keeper.wave(1);
     near=-1;let best=2.15;
