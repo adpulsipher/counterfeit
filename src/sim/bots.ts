@@ -13,7 +13,7 @@ export let TOYS = ITEMS.filter((i) => i.slot === 'toy').map((i) => i.id);
 /** Bots only get toys whose model has loaded; anything else would be drawn as the default toy and look like a double. */
 export const onlyToys = (drawn: string[]) => { TOYS = TOYS.filter((t) => drawn.includes(t)); };
 /** What a statement is about, so the same point is only made out loud once per meeting. */
-export const topic = (a: Act): string => (a.a === 'sus' || a.a === 'vote' ? 'sus' + a.who : a.a === 'saw' ? a.what + a.who : a.a === 'vouch' ? 'ok' + a.who : a.a === 'last' ? 'last' + a.who : a.a === 'where' ? 'where' + (a.who || '') : a.a === 'why' ? 'why' + (a.who || '') : a.a === 'pile' ? 'pile' + (a.room || '') : a.a === 'skip' || a.a === 'agree' || a.a === 'hi' || a.a === 'own' ? a.a : '');
+export const topic = (a: Act): string => (a.a === 'sus' || a.a === 'vote' ? 'sus' + a.who : a.a === 'saw' ? a.what + a.who : a.a === 'vouch' ? 'ok' + a.who : a.a === 'doubt' ? 'doubt' + a.who : a.a === 'last' ? 'last' + a.who : a.a === 'where' ? 'where' + (a.who || '') : a.a === 'why' ? 'why' + (a.who || '') : a.a === 'pile' ? 'pile' + (a.room || '') : a.a === 'skip' || a.a === 'agree' || a.a === 'hi' || a.a === 'own' ? a.a : '');
 export function botIdentity(used: Set<string>) {
   const free = NAMES.filter((n) => !used.has(n)), cos: any = { color: Math.floor(R() * 14) };
   cos.toy = pick(TOYS); // the host swaps it if somebody is already that toy
@@ -44,16 +44,25 @@ export class BotMind {
   // meeting state
   private queue: { act?: Act; text?: string; at: number; pr: number }[] = []; private said = 0; private voteAt = 0; private claims: Record<string, string> = {};
   private myClaim: { room: string; with?: string } | null = null; private accused = 0; private repliedTo: Record<string, number> = {}; private bodyRoom = ''; private pushed: Record<string, string> = {};
+  /** How long each toy has been near me without a break. */
+  private along: Record<string, { from: number; to: number }> = {};
+  /** What there is against each toy apart from other people's opinions. */
+  private grounds: Record<string, number> = {};
+  private hard: Record<string, number> = {}; private heard: Record<string, 1> = {}; private hold: Record<string, number> = {}; private spoke: Record<string, 1> = {};
+  /** When anybody last saw the victim in one piece. */
+  private lastAt = 0;
+  /** Seconds somebody spent with me, right up to the meeting. */
+  private together(id: string) { const a = this.along[id]; return a && this.callAt - a.to < 3.5 ? a.to - a.from : 0; }
   /** Nobody speaks before this moment. Shared by all bots, so there is one voice at a time. */
   static quiet = 0;
 
   constructor(private h: Host, private me: P, public persona: Persona) {}
   get skill() { return [0.55, 0.8, 1][this.h.settings.botSkill] ?? 0.8; }
-  rename(a: string, b: string) { for (const o of [this.sus, this.why, this.heat, this.seen, this.trail, this.near, this.claims, this.pushed] as any[]) if (o[a] !== undefined) { o[b] = o[a]; delete o[a]; } if (this.dead.delete(a)) this.dead.add(b); if (this.proof?.who === a) this.proof.who = b; for (const p of this.piles) { p.who = p.who.map((v) => (v === a ? b : v)); p.all = p.all.map((v) => (v === a ? b : v)); if (p.victim === a) p.victim = b; } }
+  rename(a: string, b: string) { for (const o of [this.sus, this.why, this.heat, this.seen, this.trail, this.near, this.claims, this.pushed, this.along, this.grounds, this.hard, this.hold] as any[]) if (o[a] !== undefined) { o[b] = o[a]; delete o[a]; } if (this.dead.delete(a)) this.dead.add(b); if (this.proof?.who === a) this.proof.who = b; for (const p of this.piles) { p.who = p.who.map((v) => (v === a ? b : v)); p.all = p.all.map((v) => (v === a ? b : v)); if (p.victim === a) p.victim = b; } }
 
   begin() {
     const n = this.h.active.length; const prior = -Math.log((n - 1) / Math.max(1, this.h.settings.fakes));
-    this.sus = {}; this.why = {}; this.heat = {}; this.seen = {}; this.trail = {}; this.near = {}; this.atSt = {}; this.shadow = {}; this.dead = new Set(); this.inspected = new Set(); this.pushed = {};
+    this.sus = {}; this.why = {}; this.heat = {}; this.seen = {}; this.trail = {}; this.near = {}; this.atSt = {}; this.shadow = {}; this.dead = new Set(); this.inspected = new Set(); this.pushed = {}; this.along = {}; this.grounds = {}; this.hard = {};
     for (const p of this.h.active) if (p !== this.me) { this.sus[p.id] = prior + (R() - 0.5) * 0.4; this.heat[p.id] = 0; }
     BotMind.quiet = 0; this.proof = null; this.piles = []; this.bodySeen = null; this.goal = null; this.path = []; this.queue = []; this.greeted = {}; this.myRooms = []; this.visible = [];
     this.pauseUntil = this.h.playAt + R() * 1.8; this.planSab = this.h.playAt + 18 + R() * 25; this.coverUntil = 0; this.mine.clear(); this.settled.clear(); this.alibi = null; this.frame = ''; this.shutFor = ''; this.doubted = {}; this.ventWait = 0;
@@ -76,6 +85,7 @@ export class BotMind {
   private blame(id: string, w: number, kind: string, room?: string) {
     if (!(id in this.sus)) return;
     this.sus[id] = clamp(this.sus[id] + w, -7, 8);
+    if (w > 0 && !['told', 'pushed', 'none'].includes(kind)) this.grounds[id] = (this.grounds[id] || 0) + w;
     const old = this.why[id]; if (w > 0 && (!old || w >= old.w)) this.why[id] = { w, kind, room };
   }
   private room(x = this.me.x, y = this.me.y) { return this.h.world.place(x, y); }
@@ -101,6 +111,7 @@ export class BotMind {
     if (!last || last.room !== here) { this.myRooms.push({ room: here, t }); if (this.myRooms.length > 12) this.myRooms.shift(); }
     for (const p of this.visible) {
       const s = { x: p.x, y: p.y, room: this.room(p.x, p.y), t }; this.seen[p.id] = s;
+      if (dist(p.x, p.y, me.x, me.y) < 9) { const a = this.along[p.id]; if (a && t - a.to < 5) a.to = t; else this.along[p.id] = { from: t, to: t }; }
       const tr = (this.trail[p.id] ||= []); const l = tr[tr.length - 1]; if (!l || l.room !== s.room || t - l.t > 4) { tr.push(s); if (tr.length > 14) tr.shift(); }
       this.near[p.id] = this.visible.filter((q) => q !== p && dist(q.x, q.y, p.x, p.y) < 4.5).map((q) => q.id);
       if (me.role !== 'toy' || h.settings.mode !== 'classic') continue;
@@ -136,7 +147,7 @@ export class BotMind {
       if (ago < 12 && d < 5) this.blame(id, 1.5 * (1 - ago / 18), 'near', room);
       else if (ago < 6 && d > 14) this.blame(id, -0.7, 'none');
       const v = this.trail[b.pid]?.slice(-1)[0];
-      if (v && t - v.t < 45 && this.near[b.pid]?.includes(id)) this.blame(id, 1.0, 'victim', v.room);
+      if (v && t - v.t < 45 && this.near[b.pid]?.includes(id)) this.blame(id, 0.9 * (1 - (t - v.t) / 60), 'victim', v.room);
     }
   }
   witness(kind: 'kill' | 'vent', who: string, x: number, y: number) {
@@ -452,7 +463,7 @@ export class BotMind {
     const h = this.h, me = this.me, t = h.t, P = this.persona, st = h.meeting!.start;
     for (const d of newDead) this.dead.add(d); for (const p of h.active) if (!p.alive) this.dead.add(p.id);
     this.goal = null; this.path = []; this.bodySeen = null; this.queue = []; this.said = 0; this.saidLoc = 0; this.accused = 0; this.upFor = ''; this.repliedTo = {}; this.claims = {}; this.pushed = {}; this.atSt = {};
-    for (const id in this.heat) this.heat[id] = 0;
+    for (const id in this.heat) this.heat[id] = 0; this.hard = {}; this.heard = {}; this.hold = {}; this.spoke = {}; this.lastAt = body && this.seen[body.pid] ? this.seen[body.pid].t : 0;
     this.bodyRoom = body ? h.meeting!.room : ''; this.callAt = t;
     this.called = ''; this.weighed = false;
     this.voteAt = h.meeting!.voteAt + 9 + R() * Math.min(22, h.settings.vote * 0.5);
@@ -461,10 +472,11 @@ export class BotMind {
     let room = rooms.length ? rooms[rooms.length - 1].room : this.room();
     const al = this.alibi && t - this.alibi.t < 30 && roomOf(this.alibi.room) !== roomOf(this.bodyRoom) ? this.alibi : null;
     if (me.role === 'fake' && al) room = al.room; else if (me.role === 'fake') { const safe = rooms.filter((r) => r.room !== roomOf(this.bodyRoom)); const seenMe = withs.filter((w) => !this.mate(w)); if (!seenMe.length || roomOf(room) === roomOf(this.bodyRoom)) room = safe.length ? safe[safe.length - 1].room : pick(h.map.rooms.filter((r) => !r.hall && r.name !== roomOf(this.bodyRoom))).name; }
-    this.myClaim = { room, with: me.role === 'fake' ? (al && alive(al.who) ? al.who : withs.find((w) => !this.mate(w) && this.seen[w].room === room)) : withs[0] };
+    this.myClaim = { room, with: me.role === 'fake' ? (al && alive(al.who) ? al.who : withs.find((w) => !this.mate(w) && this.seen[w].room === room)) : withs.sort((a, b) => this.together(b) - this.together(a))[0] };
     if (me.role === 'toy' && body && by !== me) for (const id in this.sus) if (alive(id) && !this.piles.some((p) => p.victim === body.pid && p.who.includes(id))) { // now that I know where it happened, who was there?
       const s = this.seen[id], ago = s ? t - s.t : 99, last = this.seen[body.pid]; if (ago < 14 && roomOf(s.room) === roomOf(this.bodyRoom)) this.blame(id, 1.1 * (1 - ago / 20), 'near', this.bodyRoom); else if (ago < 5 && dist(s.x, s.y, body.x, body.y) > 16) this.blame(id, -0.6, 'none');
-      if (last && t - last.t < 40 && this.near[body.pid]?.includes(id) && (this.near[body.pid] || []).filter(alive).length === 1) this.blame(id, 0.8, 'victim', last.room);
+      if (last && t - last.t < 40 && this.near[body.pid]?.includes(id) && (this.near[body.pid] || []).filter(alive).length === 1) this.blame(id, 0.8 * (1 - (t - last.t) / 60), 'victim', last.room);
+      const shared = this.together(id); if (shared > 8) this.blame(id, last && this.along[id].from <= last.t + 2 ? -2.4 : -Math.min(1.5, shared / 20), 'none'); // they were beside me, so it was not them just now
     }
     const q = (act: Act, at: number, pr: number) => this.queue.push({ act, at: st + at, pr });
     if (by === me) { if (body) q({ a: 'found', who: body.pid, room: this.bodyRoom }, 0.2 + R() * 0.8, 9); }
@@ -473,9 +485,9 @@ export class BotMind {
     if (R() < 0.15 + P.chatty * 0.2 && by !== me) q(body ? { a: 'where' } : { a: 'hi' }, 1.5 + R() * 2, 3);
     if (R() < 0.35 + P.chatty * 0.6) q({ a: 'loc', room, with: this.myClaim.with }, 3 + R() * 9, 5);
     if (me.role === 'toy') {
-      for (const d of newDead) { const s = this.seen[d]; if (s && !this.piles.some((p) => p.victim === d) && t - s.t < 45 && s.t - h.playAt > 9 && R() < 0.4 + P.sharp * 0.5) { const c = (this.near[d] || []).filter(alive), w = c.length ? pick(c) : undefined; q({ a: 'last', who: d, room: s.room, with: w }, 4 + R() * 6, 6); } }
+      for (const d of newDead) { const s = this.seen[d]; if (s && !this.piles.some((p) => p.victim === d) && t - s.t < 45 && s.t - h.playAt > 9 && R() < 0.4 + P.sharp * 0.5) { const c = (this.near[d] || []).filter(alive), w = c.length === 1 ? c[0] : undefined; q({ a: 'last', who: d, room: s.room, with: w, ago: Math.round(t - s.t) }, 4 + R() * 6, 6); } }
       const [top, v] = this.top(); const y = this.why[top];
-      if (top && v > -0.4 && !this.muddy(top) && R() < 0.3 + P.chatty * 0.6) q(this.accuse(top, y), 6 + R() * 8, 6);
+      if (top && v > -0.4 && !this.muddy(top) && R() < (this.grounds[top] > 0.3 ? 0.3 + P.chatty * 0.6 : 0.08)) q(this.accuse(top, y), 6 + R() * 8, 6);
       const pal = Object.keys(this.sus).filter((id) => alive(id) && (this.inspected.has(id) || (this.sus[id] < -3.2 && withs.includes(id))))[0];
       if (pal && R() < 0.3 + P.social * 0.4) q({ a: 'vouch', who: pal, why: this.inspected.has(pal) ? 'inspect' : 'with' }, 8 + R() * 9, 4);
     } else {
@@ -509,24 +521,25 @@ export class BotMind {
         }
       }
     }
-    if (!this.called && t >= m.voteAt && t >= this.voteAt - 5 && !h.votes[this.me.id]) { const who = this.decideVote(); this.called = who; if (who !== 'skip' && R() < 0.35 + 0.6 * this.persona.chatty) this.queue.push({ act: { a: 'vote', who }, at: t, pr: 6 }); }
+    if (!this.called && t >= m.voteAt && t >= this.voteAt - 5 && !h.votes[this.me.id]) { const who = this.decideVote(); this.called = who; const y = this.why[who]; if (who !== 'skip' && R() < 0.35 + 0.6 * this.persona.chatty) this.queue.push({ act: { a: 'vote', who, for: this.me.role === 'toy' ? (y && y.kind !== 'pushed' && y.kind !== 'none' ? y.kind : this.hard[who] ? 'told' : undefined) : undefined }, at: t, pr: 6 }); }
+    if (t >= this.voteAt && t >= m.voteAt && !h.votes[this.me.id] && this.me.role === 'toy' && !this.proof && t < m.end - 7) { const w = this.decideVote(), wait = this.hold[w] || 0; if (wait > t) this.voteAt = Math.min(wait, m.end - 7) + R() * 3; } // hear them out first
     if (t >= this.voteAt && t >= m.voteAt && !h.votes[this.me.id]) this.castVote();
   }
   private typed: unknown = null;
   /** Say it on the record, and stand by it. */
   private state(a: Act) { if (a.a === 'loc') this.saidLoc++; this.h.claim(this.me, a); if (a.a === 'sus' || a.a === 'saw' || a.a === 'vote') { this.pushed[this.me.id] = a.who; this.heat[a.who] = (this.heat[a.who] || 0) + 0.6; } }
-  private isQuiet(q: { act?: Act; pr: number }) { const a = q.act!, k = topic(a); return (a.a === 'loc' && q.pr < 7) || (!!k && !!this.h.said[k] && q.pr < 9); }
+  private isQuiet(q: { act?: Act; pr: number }) { const a = q.act!, k = topic(a); return (a.a === 'loc' && q.pr < 7) || (!!k && !!this.h.said[k] && (q.pr < 9 || a.a === 'doubt' || a.a === 'vouch')); }
   /** The best thing I have to say right now. Small talk goes stale, and a full table hears less of it. */
   private nextLine(t: number) {
     const n = this.h.alive().length, cap = n > 6 ? 1 + Math.round(this.persona.chatty * 2) : 2 + Math.round(this.persona.chatty * 4);
-    this.queue = this.queue.filter((q) => q.pr >= 9 || t - q.at < 15);
+    this.queue = this.queue.filter((q) => (q.pr >= 9 || t - q.at < 15) && !(q.act?.a === 'where' && q.act.who && (this.claims[q.act.who] || this.spoke[q.act.who])) && !(q.act?.a === 'why' && q.act.who && this.pushed[this.me.id] === q.act.who)); // no asking what was already answered
     return this.queue.filter((q) => q.at <= t && (q.pr >= 8 || this.said < cap) && !(n > 5 && q.pr <= 3)).sort((a, b) => b.pr - a.pr || a.at - b.at)[0];
   }
   private hasFloor(q: { pr: number; at: number }, t: number) {
     for (const p of this.h.alive()) if (p.mind && p.mind !== this) { const o = p.mind.nextLine(t); if (o && (o.pr > q.pr || (o.pr === q.pr && o.at < q.at))) return false; }
     return true;
   }
-  onVoted(_p: P) { if (this.h.t > this.h.meeting!.voteAt) this.voteAt -= 1 + R() * 2; }
+  onVoted(_p: P) { if (this.h.t > this.h.meeting!.voteAt) this.voteAt -= 0.2 + R() * 0.7; }
   private called = ''; private weighed = false;
   private castVote() { this.h.vote(this.me, this.decideVote()); }
   /** Decide from what I saw and what was said out loud. Votes already cast stay hidden from bots, as they are from players. */
@@ -538,9 +551,11 @@ export class BotMind {
         if (ok) this.sus[p.id] -= 0.5; else if (this.heaped(p.id)) { /* I know where they were */ } else if (!this.claims[p.id]) this.sus[p.id] += 0.35 * P.sharp; else if (!s || this.callAt - s.t > 25) this.sus[p.id] += 0.25 * P.sharp;
       }
       this.weighed = true;
-      const spare = alive.length - 2 * h.settings.fakes, need = spare <= 2 ? -0.5 : (h.settings.fakes > 1 ? -0.3 : 0.25) + (this.bodyRoom ? 0 : 0.35); // the closer to losing, the less proof it takes
-      const s = Object.keys(this.sus).filter((id) => h.players.get(id)?.alive).map((id) => ({ id, v: this.sus[id] + (this.heat[id] || 0) * (0.75 - 0.35 * P.skeptic) + (R() - 0.5) * (1.3 - this.skill) })).sort((a, b) => b.v - a.v);
+      for (const id in this.hold) if (h.t >= this.hold[id] && !this.spoke[id] && !this.heard['ok' + id] && !this.together(id)) { this.spoke[id] = 1; this.blame(id, 0.36, 'quiet'); } // named, given time, and never answered
+      const spare = alive.length - 2 * h.settings.fakes, need = spare <= 2 ? -0.9 : (h.settings.fakes > 1 ? -0.8 : -0.45) + (this.bodyRoom ? 0 : 0.35); // the closer to losing, the less proof it takes
+      const s = Object.keys(this.sus).filter((id) => h.players.get(id)?.alive).map((id) => ({ id, v: this.sus[id] + ((this.hard[id] || 0) + clamp((this.heat[id] || 0) - (this.hard[id] || 0), -0.6, 0.5)) * (0.75 - 0.35 * P.skeptic) + (R() - 0.5) * (1.3 - this.skill) })).sort((a, b) => b.v - a.v);
       if (s[0] && s[0].v > need + P.skeptic * 0.5 - P.brave * 0.4 && s[0].v - (s[1]?.v ?? -9) > 0.05) who = s[0].id;
+      if (who !== 'skip' && spare > 2 && !this.hard[who] && (this.grounds[who] || 0) < 0.65) who = 'skip'; // a feeling, or one thin clue, is not enough while there is time to find out more
       const heap = this.piles.find((p) => p.who.includes(who)), rival = heap && s.find((o) => o.id !== who && heap.who.includes(o.id)); if (heap && heap.who.length > 1 && spare > 2 && rival && s[0].v - rival.v < 0.9) who = 'skip'; // a coin toss is not evidence
     } else {
       const hot = alive.filter((p) => p !== me).map((p) => ({ p, h: this.heat[p.id] || 0 })).sort((a, b) => b.h - a.h)[0];
@@ -554,6 +569,20 @@ export class BotMind {
     const trust = sig(-(this.sus[id] ?? 0) - 0.4) * (1.05 - P.skeptic * 0.45);
     const say = (a: Act, delay: number, pr: number) => { if (a.a === 'loc') { if (this.saidLoc >= 2) return; this.queue = this.queue.filter((q) => q.act?.a !== 'loc'); } if (this.queue.length < 5) this.queue.push({ act: a, at: t + delay + 0.8 + R() * 1.8, pr }); };
     const once = (k: string) => { if (this.repliedTo[k]) return false; this.repliedTo[k] = 1; return true; };
+    // the same point again is not new evidence; a second person saying it adds a little
+    const key = topic(act), again = !!key && act.a !== 'pile' && !!this.heard[key]; if (key) this.heard[key] = 1; const fresh = again ? 0.3 : 1;
+    if (!['hi', 'skip', 'agree', 'where', 'why'].includes(act.a)) this.spoke[id] = 1; if (id in this.hold) this.hold[id] = Math.min(this.hold[id], t + 3.5);
+    const about = act.a === 'last' ? act.with : act.a === 'sus' || act.a === 'saw' || act.a === 'vote' || act.a === 'doubt' ? act.who : ''; if (about && !(about in this.hold)) this.hold[about] = t + (h.players.get(about)?.bot ? 9 : 15); // give them time to answer
+    const mine = about && about !== me.id ? this.together(about) : 0; // I know where that toy was
+    if (about && mine > 9 && !(toy && (this.proof || this.sus[about] > 3)) && (toy || this.mate(about) || R() < 0.4) && once('v' + about)) say({ a: 'vouch', who: about, why: 'with', t: Math.round(mine) }, 0.2, 9);
+    if (act.a === 'last' && act.with === me.id && once('named')) say({ a: 'loc', room: this.myClaim!.room, with: this.myClaim!.with }, 0.2, 8.5);
+    if (act.a === 'last' && this.dead.has(act.who)) this.lastAt = Math.max(this.lastAt, this.callAt - (act.ago ?? 25));
+    if ((act.a === 'vouch' && act.who === me.id && act.why === 'with') || (act.a === 'loc' && act.with === me.id)) { // they say I was with them. Was I?
+      const s = this.seen[id], n = this.together(id);
+      if (n > 4 || (s && this.callAt - s.t < 16)) { if (toy) this.blame(id, -0.3, 'none'); if ((toy || this.mate(id) || R() < 0.6) && ((this.heat[id] || 0) > 0.2 || R() < 0.3 * P.social) && once('v' + id)) say({ a: 'vouch', who: id, why: 'with', t: n > 9 ? Math.round(n) : undefined }, 0.1, 9); }
+      else { if (toy) this.blame(id, 1.4, 'lie'); if (toy || R() < 0.5) if (once('x' + id)) say({ a: 'doubt', who: id }, 0.2, 9); }
+      if (act.a === 'vouch') return;
+    }
     if ('who' in act && act.who === me.id) {
       if (act.a === 'where') { if (once('w' + id)) say({ a: 'loc', room: this.myClaim!.room, with: this.myClaim!.with }, 0, 9); return; }
       if (act.a === 'vouch') { if (toy) this.blame(id, -0.3, 'none'); return; }
@@ -569,14 +598,15 @@ export class BotMind {
     switch (act.a) {
       case 'saw': case 'sus': case 'vote': {
         const w = act.who, hard = act.a === 'saw' && (act.what === 'kill' || act.what === 'vent'), f = act.a === 'saw' ? (hard ? 3.4 : act.what === 'near' ? 0.9 : 0.5) : act.a === 'vote' ? 0.35 : 0.45;
-        this.heat[w] = (this.heat[w] || 0) + (hard ? 2.2 : 0.55); this.pushed[id] = w; this.upFor = w;
+        this.heat[w] = (this.heat[w] || 0) + (hard ? 2.2 : 0.55); if (hard) this.hard[w] = (this.hard[w] || 0) + 2.2; this.pushed[id] = w; this.upFor = w;
         if (!toy) this.doubted[w] = (this.doubted[w] || 0) + (hard ? 1.5 : 0.5);
         if (!toy) { if (this.mate(w)) { if (hard && this.heat[w] > 2.5 && R() < 0.5) say({ a: 'agree' }, 1, 4); else if (R() < 0.35 * P.brave) say({ a: 'vouch', who: w }, 1, 5); } else if (R() < 0.35) say(R() < 0.5 ? { a: 'agree' } : { a: 'sus', who: w }, 1.5, 4); return; }
         const s = this.seen[w], withMe = s && this.callAt - s.t < 7 && this.bodyRoom && s.room !== this.bodyRoom;
         if (this.inspected.has(w) || (withMe && hard)) { this.blame(id, hard ? 2.2 : 0.5, 'lie'); if (once('v' + w)) say({ a: 'vouch', who: w, why: this.inspected.has(w) ? 'inspect' : 'with' }, 0.3, 8); return; }
-        this.blame(w, f * trust * (withMe ? 0.4 : 1), 'told');
+        if (hard) this.blame(w, f * trust * (withMe ? 0.4 : 1), 'told'); else if (act.a === 'saw') this.blame(w, f * trust * fresh * (withMe ? 0.4 : 1), act.what); // something they saw
+        else this.blame(w, (again ? 0.05 : 0.25) * trust, 'told'); // only an opinion
         if (hard && R() < 0.35 + P.chatty * 0.3 && once('a' + w)) say(trust > 0.5 ? { a: 'vote', who: w } : { a: 'why', who: w }, 1, 5);
-        else if (!hard && once('q' + w)) { const r = R(); if (r < 0.22 * P.skeptic + 0.08) say({ a: 'why', who: w }, 0.6, 4); else if (this.sus[w] > 0.6 && r < 0.6 && !this.muddy(w)) say(this.why[w] && this.why[w].kind !== 'told' ? this.accuse(w, this.why[w]) : { a: 'agree' }, 1, 4); else if (r > 0.86) say({ a: 'where', who: w }, 0.6, 5); }
+        else if (!hard && once('q' + w)) { const r = R(); if (r < 0.22 * P.skeptic + 0.08) say({ a: 'why', who: w }, 0.6, 4); else if (this.sus[w] > 0.6 && r < 0.6 && !this.muddy(w)) say(this.why[w] && this.why[w].kind !== 'told' ? this.accuse(w, this.why[w]) : { a: 'agree' }, 1, 4); else if (r > 0.86 && !this.together(w)) say({ a: 'where', who: w }, 0.6, 5); }
         break;
       }
       case 'loc': {
@@ -585,21 +615,24 @@ export class BotMind {
         if (l && this.callAt - l.t < 7) {
           const c1 = h.map.rooms.find((r) => r.name === roomOf(act.room)), c2 = h.map.rooms.find((r) => r.name === roomOf(l.room)); let far = 0;
           if (c1 && c2) { const a = h.world.center(c1.id), b = h.world.center(c2.id); far = dist(a[0], a[1], b[0], b[1]); }
-          if (far > 22) { if (toy) this.blame(id, 2.3, 'lie', l.room); if (once('l' + id)) say({ a: 'doubt', who: id, room: l.room }, 0.2, 9); }
+          const walk = 16 + BASE_SPEED * h.settings.speed * (this.callAt - l.t), been = tr.some((s) => roomOf(s.room) === roomOf(act.room)); // could they have walked there since?
+          if (far > walk && !been) { if (toy) this.blame(id, 2.3, 'lie', l.room); if (once('l' + id)) say({ a: 'doubt', who: id, room: l.room }, 0.2, 9); }
           else if (toy) { if (!this.heaped(id)) this.blame(id, -0.5, 'none'); if (R() < 0.25 * P.social && once('c' + id)) say({ a: 'vouch', who: id, why: 'with' }, 1, 4); }
         }
-        if (toy && act.with === me.id && !(this.seen[id] && this.callAt - this.seen[id].t < 16)) { this.blame(id, 1.4, 'lie'); if (once('x' + id)) say({ a: 'doubt', who: id }, 0.2, 9); }
+        if (toy && act.with && act.with !== me.id && (this.hold[id] || 0) > 0 && once('ask' + id)) this.hold[id] = Math.max(this.hold[id], t + 7); // see whether that toy backs them up
         if (toy && this.bodyRoom && act.room === this.bodyRoom && id !== h.meeting?.by && !this.heaped(id)) this.blame(id, 0.5, 'near', act.room);
         break;
       }
       case 'last': if (toy && !this.heaped(act.who) && !this.dead.has(act.who) && !this.inspected.has(act.who)) { // where somebody else puts them
-          const said = this.claims[act.who]; if (this.bodyRoom && roomOf(act.room) === roomOf(this.bodyRoom)) { this.blame(act.who, 0.7 * trust, 'near', act.room); this.heat[act.who] = (this.heat[act.who] || 0) + 0.4; }
-          if (said && roomOf(said) !== roomOf(act.room)) { this.blame(act.who, 0.5 * trust, 'lie'); if (once('m' + act.who) && R() < 0.4) say({ a: 'where', who: act.who }, 0.8, 5); } }
-        if (toy && act.with && act.with !== me.id && !this.heaped(act.with) && this.dead.has(act.who)) { this.blame(act.with, 0.7 * trust, 'told'); this.heat[act.with] = (this.heat[act.with] || 0) + 0.4; if (R() < 0.3 && once('w' + act.with)) say({ a: 'where', who: act.with }, 0.8, 5); } break;
-      case 'vouch': if (toy) this.blame(act.who, (act.why === 'inspect' ? -1.6 : -0.6) * trust, 'none'); this.heat[act.who] = (this.heat[act.who] || 0) - 0.4; break;
+          const said = this.claims[act.who]; if (this.bodyRoom && roomOf(act.room) === roomOf(this.bodyRoom)) { this.blame(act.who, 0.7 * trust * fresh, 'near', act.room); this.heat[act.who] = (this.heat[act.who] || 0) + 0.4; }
+          if (said && roomOf(said) !== roomOf(act.room)) { this.blame(act.who, 0.5 * trust * fresh, 'lie'); if (once('m' + act.who) && R() < 0.4 && !this.together(act.who)) say({ a: 'where', who: act.who }, 0.8, 5); } }
+        if (toy && act.with && act.with !== me.id && !this.heaped(act.with) && this.dead.has(act.who)) { this.blame(act.with, 0.8 * trust * fresh * Math.max(0.2, 1 - (act.ago ?? 25) / 60), 'victim', act.room); this.heat[act.with] = (this.heat[act.with] || 0) + 0.4; if (R() < 0.45 && !this.together(act.with) && once('w' + act.with)) say({ a: 'where', who: act.with }, 0.8, 5); } break;
+      case 'with': { const n = this.together(id); if ((this.heat[id] || 0) > 0.2 || this.hold[id]) { if (n > 9 && (toy || this.mate(id) || R() < 0.4) && once('v' + id)) say({ a: 'vouch', who: id, why: 'with', t: Math.round(n) }, 0.1, 9); if (this.hold[id]) this.hold[id] = Math.max(this.hold[id], t + 7); } break; }
+      case 'vouch': if (toy && !(again && act.why !== 'inspect')) { // time spent together clears somebody best when it reaches back to when the victim was last seen
+          const full = act.why === 'with' && act.t && this.lastAt && this.callAt - act.t <= this.lastAt + 4; this.blame(act.who, -(act.why === 'inspect' ? 1.6 : full ? 2.4 : act.why === 'with' ? 0.6 + Math.min(1.1, (act.t || 0) / 25) : 0.6) * trust, 'none'); if (act.why === 'with' && act.t) this.blame(id, full ? -0.8 : -0.3, 'none'); } this.heat[act.who] = (this.heat[act.who] || 0) - 0.4; break;
       case 'where': if (!act.who && once('where') && R() < 0.3 + P.chatty * 0.6) say({ a: 'loc', room: this.myClaim!.room, with: this.myClaim!.with }, R() * 3, 6); break;
       case 'why': { const mine = this.pushed[me.id]; if (mine && (!act.who || act.who === mine) && once('why' + mine)) this.explain(mine, t); break; }
-      case 'doubt': if (toy) this.blame(act.who, 1.5 * trust, 'lie'); this.heat[act.who] = (this.heat[act.who] || 0) + 0.7; break;
+      case 'doubt': if (toy) this.blame(act.who, 1.5 * trust * fresh, 'lie'); this.heat[act.who] = (this.heat[act.who] || 0) + (again ? 0.15 : 0.7); break;
       case 'pile': { // everyone in the pile shares the doubt, and hearing it twice adds nothing
         const l = act.them.filter((v) => v !== me.id && !this.dead.has(v)); if (!l.length || !once('pile' + (act.room || ''))) break;
         const known = this.piles.some((p) => p.room === act.room && p.who.some((v) => l.includes(v))); if (!known) this.piles.push({ who: l.filter((v) => !this.inspected.has(v)), all: act.them, victim: '', room: act.room || '', w: 0.4 * trust, told: true });
@@ -619,7 +652,7 @@ export class BotMind {
   /** Learn from the result: who pushed for a real toy, who defended a fake. */
   meetingEnd(out: P | null, votes: Record<string, string[]>) {
     this.proof = this.proof && this.h.players.get(this.proof.who)?.alive ? this.proof : null; this.myRooms = []; this.queue = [];
-    for (const id in this.seen) this.seen[id].t -= 100; this.goal = null; this.pauseUntil = this.h.endAt + R() * 1.5; this.thinkAt = 0;
+    this.along = {}; for (const id in this.seen) this.seen[id].t -= 100; this.goal = null; this.pauseUntil = this.h.endAt + R() * 1.5; this.thinkAt = 0;
     for (const id of this.dead) this.clear(id);
     if (!out) return; this.dead.add(out.id);
     if (this.h.settings.confirmEject && this.me.role === 'toy') {

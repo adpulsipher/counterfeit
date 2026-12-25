@@ -76,11 +76,13 @@ export const F = { MOVE: 1, VENT: 2, GHOST: 4, INSPECT: 8, AWAY: 16, FAKE: 32, D
 export type Act =
   | { a: 'found'; who?: string; room?: string }
   | { a: 'saw'; who: string; what: 'kill' | 'vent' | 'near' | 'fake' | 'follow'; room?: string }
-  | { a: 'where'; who?: string } | { a: 'loc'; room: string; with?: string } | { a: 'last'; who: string; room: string; with?: string }
-  | { a: 'vouch'; who: string; why?: 'inspect' | 'with' | 'task' } | { a: 'sus'; who: string } | { a: 'why'; who?: string }
+  | { a: 'where'; who?: string } | { a: 'loc'; room: string; with?: string } | { a: 'last'; who: string; room: string; with?: string; /** seconds before the meeting */ ago?: number }
+  | { a: 'vouch'; who: string; why?: 'inspect' | 'with' | 'task'; /** seconds spent together, right up to the meeting */ t?: number }
+  /** I was with somebody, but I did not say who. */
+  | { a: 'with' } | { a: 'sus'; who: string } | { a: 'why'; who?: string }
   /** Somebody in a pile of toys did it, and nobody could tell who. */
   | { a: 'pile'; them: string[]; room?: string }
-  | { a: 'skip' } | { a: 'vote'; who: string } | { a: 'deny' } | { a: 'agree' } | { a: 'doubt'; who: string; room?: string } | { a: 'hi' } | { a: 'own' };
+  | { a: 'skip' } | { a: 'vote'; who: string; /** the kind of evidence behind it */ for?: string } | { a: 'deny' } | { a: 'agree' } | { a: 'doubt'; who: string; room?: string } | { a: 'hi' } | { a: 'own' };
 
 export interface LobbyPlayer { id: string; name: string; cos: Cosmetics; bot: boolean; host: boolean; away?: boolean; wins?: number }
 export interface MyTask { id: string; step: number; done: boolean }

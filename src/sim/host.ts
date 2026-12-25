@@ -11,7 +11,7 @@ import { type Settings, type FromHost, type ToHost, type Phase, type Role, type 
 import { BotMind, botIdentity, TOYS, topic } from './bots';
 import { phrase } from './language'; import { understand, lexicon, type Talk } from './words';
 
-const ACTS = ['found', 'saw', 'where', 'loc', 'last', 'vouch', 'sus', 'why', 'skip', 'vote', 'deny', 'agree', 'doubt', 'hi', 'own'];
+const ACTS = ['found', 'saw', 'where', 'loc', 'last', 'vouch', 'sus', 'why', 'skip', 'vote', 'deny', 'agree', 'doubt', 'hi', 'own', 'with'];
 
 export const BASE_SPEED = 4.4;
 const HOLD_TIME = 45, PURGE_TIME = 55, SAB_CD = 28, DOOR_TIME = 9, DOOR_CD = 28;

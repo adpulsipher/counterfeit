@@ -20,6 +20,10 @@ const LINES: Record<string, string[]> = {
   locw: ['I was in {room} with {with}', '{room}, {with} can back me up', '{with} and I were in {room}', 'in {room}, saw {with} there'],
   last: ['I last saw {who} in {room}', '{who} was in {room} earlier', 'saw {who} alive in {room}'],
   lastw: ['last I saw, {who} was in {room} with {with}', '{with} was with {who} in {room}', '{who} and {with} were alone in {room} earlier'],
+  lastt: ['I saw {who} in {room} about {ago} before the meeting', '{who} was still fine in {room} about {ago} before this'],
+  lastwt: ['I saw {who} with {with} in {room}, about {ago} before the meeting', '{who} and {with} were together in {room} about {ago} before this. where did you go, {with}?'],
+  with: ['I was with somebody the whole time', 'someone was with me, they can back me up'],
+  vouch_witht: ['{who} was with me for about {t}', '{who} is telling the truth, we were together for about {t}', 'I was with {who} for about {t}, nobody got broken'],
   vouch: ['{who} is fine I think', "I don't think it's {who}", 'I trust {who}', 'not {who}'],
   vouch_with: ['{who} was with me', "can't be {who}, we were together", 'I was next to {who} the whole time'],
   vouch_inspect: ['{who} passed inspection, saw the stamp light', '{who} is genuine, I watched the inspection'],
@@ -37,20 +41,25 @@ const LINES: Record<string, string[]> = {
   pile: ['someone in the pile did it in {room}: {them}', 'they were all stacked up in {room}, could be {them}', 'I saw it happen but not who. {them} were on top of each other', 'it was one of {them}, I could not tell which'],
   hi: ['ok what happened', 'who called this', 'hm', 'right, talk'],
 };
+/** A stretch of time the way people say it. */
+const spell = (s: number) => s < 8 ? 'a few seconds' : s < 15 ? 'ten seconds' : s < 25 ? 'twenty seconds' : s < 45 ? 'half a minute' : s < 80 ? 'a minute' : 'two minutes';
+/** The reason given along with a vote. */
+export const BECAUSE: Record<string, string> = { kill: 'I saw it happen', vent: 'I saw the mouse hole', near: 'they were right by the body', victim: 'they were the last one with the victim and nobody can vouch for them', quiet: 'they never said where they were', lie: 'their story does not add up', fake: 'they only pretended to do a task', follow: 'they kept following me', pile: 'they were in the pile', told: 'going by what we heard' };
 export function phrase(a: Act, p: Persona | null, nm: (id: string) => string): string {
   let key: string = a.a; const v: any = a;
   if (a.a === 'saw') key = a.what;
   if (a.a === 'found' && !a.who) key = 'foundx';
   if (a.a === 'where' && !a.who) key = 'whereall';
   if ((a.a === 'loc' || a.a === 'last') && a.with) key += 'w';
-  if (a.a === 'vouch' && a.why) key = 'vouch_' + a.why;
+  if (a.a === 'last' && a.ago !== undefined) key += 't';
+  if (a.a === 'vouch' && a.why) key = 'vouch_' + a.why + (a.why === 'with' && a.t ? 't' : '');
   if (a.a === 'doubt' && !a.room) key = 'doubtx';
   if (a.a === 'why' && a.who) key = 'whyw';
   let bank = LINES[key]; if (!bank) return '';
   if (v.room === undefined) { const f = bank.filter((l) => !l.includes('{room}')); if (f.length) bank = f; }
-  let s = p ? pick(bank) : bank[0];
+  let s = p ? pick(bank) : bank[0]; if (a.a === 'vote' && a.for && BECAUSE[a.for]) s += ', ' + BECAUSE[a.for];
   if (a.a === 'pile') { const n = a.them.map(nm); s = s.replace('{them}', n.length > 1 ? n.slice(0, -1).join(', ') + (s.includes('were on top') ? ' and ' : ' or ') + n[n.length - 1] : n[0] || 'anyone'); }
-  s = s.replace('{who}', v.who ? nm(v.who) : '').replace('{with}', v.with ? nm(v.with) : '').replace('{room}', v.room || 'there');
+  s = s.replace('{who}', v.who ? nm(v.who) : '').replaceAll('{with}', v.with ? nm(v.with) : '').replace((v.ago || 0) < 8 ? 'about {ago}' : '{ago}', spell(v.ago || 0)).replace('{t}', spell(v.t || 0)).replace('{room}', v.room || 'there');
   return p ? styled(s, p) : s[0].toUpperCase() + s.slice(1);
 }
 export function styled(s: string, p: Persona): string {
@@ -67,7 +76,7 @@ export function styled(s: string, p: Persona): string {
 export const REASON: Record<string, string[]> = {
   kill: ['I saw {who} do it'], vent: ['{who} came out of a mouse hole'], near: ['{who} was close to the body in {room}'], victim: ['{who} was the last one with the victim'],
   pile: ['{who} was in the pile when it happened, but so were others'],
-  fake: ['{who} pretended to do a task in {room}'], lie: ['{who} lied about where they were'], follow: ['{who} kept shadowing me'], told: ['going by what the others said about {who}'], pushed: ['{who} pushed to send back a real toy'], none: ['honestly just a feeling about {who}'],
+  fake: ['{who} pretended to do a task in {room}'], quiet: ['{who} never answered when we asked'], lie: ['{who} lied about where they were'], follow: ['{who} kept shadowing me'], told: ['going by what the others said about {who}'], pushed: ['{who} pushed to send back a real toy'], none: ['honestly just a feeling about {who}'],
 };
 
 const LOBBY: [RegExp, string[]][] = [
