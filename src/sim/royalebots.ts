@@ -1,3 +1,4 @@
+import { Gait } from './gait';
 import type { Host, P } from './host';
 import type { Royale } from './royale';
 import type { Persona } from './language';
@@ -13,10 +14,11 @@ interface Seen { x: number; y: number; vx: number; vy: number; t: number; since:
 
 /** A bot in Toy Royale. It only knows what it has seen or heard, needs a moment to react, and does not aim perfectly. */
 export class RoyaleBot {
+  private gait: Gait;
   private detourUntil=0;
   private seen = new Map<P, Seen>(); private path: V2[] = []; private going = ''; private thinkAt = 0; private lookAt = 0; private repathAt = 0; private stuckAt = 0; private lx = 0; private ly = 0;
   private side = R() < 0.5 ? 1 : -1; private sideAt = 0; private err = 0; private errAt = 0; private burst = 0; private restAt = 0; private aim = 0; private foe: P | null = null; private coverAt = 0; private dodge = 0; private dodgeAt = 0; private room = ''; private calm = new Map<P, number>(); private been: string[] = []; private spot: V2 | null = null; private landAt: number; private fled = 0;
-  constructor(private h: Host, private br: Royale, private me: P, private who: Persona) { this.landAt = h.playAt + 3 + R() * 5; this.lookAt = R() * 0.2; }
+  constructor(private h: Host, private br: Royale, private me: P, private who: Persona) { this.gait = new Gait(who); this.landAt = h.playAt + 3 + R() * 5; this.lookAt = R() * 0.2; }
   private get skill() { return [0.35, 0.68, 0.95][this.h.settings.botSkill] ?? 0.68; }
   private get pack() { return this.br.pack(this.me); }
 
@@ -88,7 +90,7 @@ export class RoyaleBot {
   private run(x: number, y: number) { if (this.going === 'run' && this.path.length) return; const { h, me } = this, w = h.world; let b: V2 | null = null, bs = -1e9; for (let i = 0; i < 9; i++) { const a = R() * 6.28, d = 7 + R() * 8, q = w.nearFree(me.x + Math.cos(a) * d, me.y + Math.sin(a) * d), s = dist(q[0], q[1], x, y) - dist(q[0], q[1], me.x, me.y) * 0.3 + (w.los(x, y, q[0], q[1], h.gt) ? 0 : h.map.royale?20:7) + (this.br.safe(q[0], q[1], 1) ? 6 : -20); if (s > bs) { bs = s; b = q; } } if (b) this.go('run', b[0], b[1]); }
 
   // ---------- everything else ----------
-  private go(k: string, x: number, y: number) { const { h, me } = this; if (this.going === k && this.path.length && h.t < this.repathAt) return true; const p = h.world.path(me.x, me.y, x, y, h.gt); if (!p) return false; this.going = k; this.path = p; this.repathAt = h.t + 3 + R(); return true; }
+  private go(k: string, x: number, y: number) { const { h, me } = this; if (this.going === k && this.path.length && h.t < this.repathAt) return true; const p = h.world.path(me.x, me.y, x, y, h.gt); if (!p) return false; this.going = k; this.path = this.gait.shape(me.x, me.y, p, h.world, h.gt); this.repathAt = h.t + 3 + R(); return true; }
   /** How much this bot would like something, in metres it would walk for it. */
   private worth(l: Loot): number {
     const k = this.pack, n = k.guns.filter(Boolean).length; if (l.k === 'gun') { if (n < 3) return n === 0 ? 40 : 15 + l.r! * 3 - (k.guns.some((g) => g?.g === l.g) ? 6 : 0); const low = Math.min(...k.guns.map((g) => g!.r)); return l.r! > low + 1 ? 9 + (l.r! - low) * 3 : 0; } if (!this.br.wants(this.me, l)) return 0;
@@ -129,6 +131,6 @@ export class RoyaleBot {
         }
         const g = this.br.walls.find((v) => dist(v.x, v.y, me.x, me.y) < 1.6); if (g) this.br.fire(me, (me.a = Math.atan2(g.y - me.y, g.x - me.x)), 1);
       } this.lx = me.x; this.ly = me.y; this.stuckAt = t; }
-    if (!this.path.length) return [0, 0]; const [x, y] = this.path[0], d = dist(x, y, me.x, me.y) || 1; return [(x - me.x) / d, (y - me.y) / d];
+    if (!this.path.length) return [0, 0]; return this.gait.steer(me.x, me.y, this.path, h.world, h.gt) || [0, 0];
   }
 }

@@ -296,7 +296,7 @@ export class Host {
     }
     v.alive = false;
     this.bodies.push({ id: ++this.bodyN, pid: v.id, x: v.x, y: v.y, a: v.a, cos: v.cos });
-    this.witness('kill', p, v.x, v.y, v);
+    v.mind?.grudge(p.id); this.witness('kill', p, v.x, v.y, v);
     if (dist(p.x, p.y, v.x, v.y) > 0.8) { p.x = v.x; p.y = v.y; this.dropSeat(p); this.send(p.id, { k: 'tp', x: v.x, y: v.y }); }
     this.all({ k: 'fx', e: 'kill', x: v.x, y: v.y, id: v.id, f: p.cos.finisher });
     this.send(v.id, { k: 'killed', by: p.id, x: v.x, y: v.y });

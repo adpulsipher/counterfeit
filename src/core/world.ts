@@ -420,7 +420,7 @@ export class World {
     }
     return out;
   }
-  private clear(ax: number, ay: number, bx: number, by: number, nav: Uint8Array) {
+  clear(ax: number, ay: number, bx: number, by: number, nav: Uint8Array) {
     const n = Math.ceil(dist(ax, ay, bx, by) / 0.2);
     for (let i = 0; i <= n; i++) if (!this.walkable(ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n, nav)) return false;
     return true;

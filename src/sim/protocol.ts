@@ -76,7 +76,7 @@ export const F = { MOVE: 1, VENT: 2, GHOST: 4, INSPECT: 8, AWAY: 16, FAKE: 32, D
 export type Act =
   | { a: 'found'; who?: string; room?: string }
   | { a: 'saw'; who: string; what: 'kill' | 'vent' | 'near' | 'fake' | 'follow'; room?: string }
-  | { a: 'where'; who?: string } | { a: 'loc'; room: string; with?: string } | { a: 'last'; who: string; room: string; with?: string; /** seconds before the meeting */ ago?: number }
+  | { a: 'where'; who?: string } | { a: 'loc'; room: string; with?: string; /** putting right something I said wrong */ sorry?: boolean } | { a: 'last'; who: string; room: string; with?: string; /** seconds before the meeting */ ago?: number; sorry?: boolean; /** not certain of it */ hazy?: boolean }
   | { a: 'vouch'; who: string; why?: 'inspect' | 'with' | 'task'; /** seconds spent together, right up to the meeting */ t?: number }
   /** I was with somebody, but I did not say who. */
   | { a: 'with' } | { a: 'sus'; who: string } | { a: 'why'; who?: string }
