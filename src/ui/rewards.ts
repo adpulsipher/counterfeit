@@ -10,7 +10,7 @@ export const themes=['#504690','#17655f','#9a365d','#87451e','#3a2670','#d9433b'
 const TRACK=[['flake','antlers','snowman'],['fan','bloom','koi'],['sun','sunhat','crab'],['leaf','pumpkin','hedgehog']];
 export function rank(xp:number){
   const tier=Math.floor(xp/250);
-  return (tier>=20?'Prestige '+Math.floor(tier/20)+' • ':'')+'Level '+(1+tier%20);
+  return (tier>=20?'Prestige '+Math.floor(tier/20)+', ':'')+'Level '+(1+tier%20);
 }
 import { contribute } from '../factory/view';
 export function recordRound(toy:string,won:boolean,tasks:number,kills:number){
@@ -61,16 +61,16 @@ export function openProgress(app:App){
     const cycle=(k:'banner'|'title')=>{a[k]=(a[k]+1)%(k==='banner'?themes.length:titles.length);save();paint();};
     fill(root,h('section.playerCard',{class:'c'+a.banner,style:'--card:'+themes[a.banner]},
       h('img',{src:app.engine.itemThumb(ITEM['toy:'+p.cos.toy],p.cos),alt:''}),
-      h('div',null,h('h2',null,p.name),h('b',null,titles[a.title]+' • '+rank(a.xp)),
+      h('div',null,h('h2',null,p.name),h('b',null,titles[a.title]+', '+rank(a.xp).replace('Level','level')),
       h('progress',{max:250,value:a.xp%250}),h('small',null,(250-a.xp%250)+' XP until your next box')),
       h('div',null,btn('Title',()=>cycle('title')),btn('Background',()=>cycle('banner')))),
-      h('div.journalBar',null,h('b',null,coin(),' '+p.buttons),h('span',null,p.stats.wins+' wins • '+p.stats.games+' games'),
-      h('button.btn.lamp',{disabled:!a.boxes,onclick:()=>reveal(app,paint)},a.boxes?'Open box × '+a.boxes:'No boxes yet')),
+      h('div.journalBar',null,h('b',null,coin(),' '+p.buttons),h('span',null,p.stats.wins+' wins in '+p.stats.games+' games'),
+      h('button.btn.lamp',{disabled:!a.boxes,onclick:()=>reveal(app,paint)},a.boxes?a.boxes>1?'Open a box ('+a.boxes+')':'Open your box':'No boxes yet')),
       h('div.journalBar',null,choices.map(c=>h('button',{onclick:()=>{tab=c;paint()},'aria-pressed':String(tab===c)},c))),list);
     function quest(name:string,v:number,n:number,desc:string,key:string,amount:number,box=0,reward?:string,medal=''){
       const period=key==='day'||key==='week'||key==='season'?a[key]:null;
       const claimed=period?period.claimed:a.claims.includes(key);
-      const prize=reward&&!owns(reward)?ITEM[reward].name:box?'Box × '+box:amount+' buttons';
+      const prize=reward&&!owns(reward)?ITEM[reward].name:box?(box>1?box+' boxes':'1 box'):amount+' buttons';
       list.append(h('div.questRow',null,medal?h('span.medal',{class:claimed||v>=n?'won':'','aria-hidden':'true'},medal):null,h('div',null,h('b',null,(claimed?'★ ':'')+name),
         h('small',null,Math.min(n,v)+'/'+n+' '+desc),h('progress',{max:n,value:Math.min(n,v)})),
         h('button.btn.lamp',{disabled:claimed||v<n,onclick:()=>{
@@ -99,7 +99,7 @@ export function openProgress(app:App){
       list.append(h('p.mut',null,'Play five games as one toy to earn Collector’s foil, and twenty for Master’s prism. Neither is ever sold. After that, each toy you master pays buttons.'));
       for(const i of toys.filter(i=>owns('toy:'+i.id))){
         quest(i.name,a.mastery[i.id],5,'games','shine:'+i.id,180,0,'finish:foil');
-        quest(i.name+' • Master',a.mastery[i.id],20,'games','master:'+i.id,500,0,'finish:prism');
+        quest('Master the '+i.name,a.mastery[i.id],20,'games','master:'+i.id,500,0,'finish:prism');
       }
     }
   }

@@ -6,7 +6,7 @@ for (const id of ids) h.onMessage(id, { k: 'hello', name: id, cos: {}, uid: id +
 h.hostId = 'a'; h.settings = { ...h.settings, ...forMode('prop'), map: 'playroom', mode: 'prop', bots: 0, fakes: 1 }; if (!h.start()) throw new Error('would not start');
 const run = (s: number) => { for (let i = 0; i < s * 20; i++) h.tick(0.05); }, A = h.arena;
 const fake = h.active.find((p) => p.role === 'fake')!, toy = h.active.find((p) => p.role === 'toy')!, far = h.active.filter((p) => p.role === 'toy')[1];
-while (h.phase !== 'play') run(0.1); const near = () => { [fake.x, fake.y] = h.world.nearFree(toy.x + 1.2, toy.y); };
+while (h.phase !== 'play') run(0.1); const near = () => { for (let i = 0; i < 16; i++) { [fake.x, fake.y] = h.world.nearFree(toy.x + Math.cos(i * 0.393) * 1.2, toy.y + Math.sin(i * 0.393) * 1.2); if (h.sees(fake, toy.x, toy.y) || h.arena.blind(fake) && h.world.los(fake.x, fake.y, toy.x, toy.y, h.gt, h.doorList())) return; } };
 near(); h.onMessage(toy.id, { k: 'smoke' }); ok(A.state.smoke![toy.id][0] === 2, 'no smoke is wasted while hunters are still wound down');
 while (h.t < h.playAt + h.settings.hideTime + 0.2) run(0.1);
 [fake.x, fake.y] = h.world.nearFree(h.world.minX + 2, h.world.minY + 2); if (dist(fake.x, fake.y, toy.x, toy.y) > 13) { h.onMessage(toy.id, { k: 'smoke' }); ok(A.state.smoke![toy.id][0] === 2, 'no smoke is wasted with no hunter close'); }

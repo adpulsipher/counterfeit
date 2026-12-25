@@ -189,17 +189,15 @@ export function floor(e:Engine,look:Cosmetics){
     const depth=Math.max(room>=0?11.2:13.8,7.713/cam.aspect);
     cam.position.set(focus+1.092,depth*.5+2.511,depth+z);
     cam.lookAt(focus,room>=0?1.46:1.923,z+.115);cam.updateProjectionMatrix();
-    render(e,scene,cam,rect);
+    render(e,scene,cam,rect,dt);
     return {segment,pos:Math.round(p.x*10)+','+Math.round(p.z*10)};
   }
   return {frame,point,keys,position:player.root.position,visit(i:number,enter=false,at?:T.Vector3){room=enter?i:-1;goal.set(centers[i],0,enter?inner+1.118:2.18);if(at)goal.copy(at);player.root.position.copy(goal);focus=goal.x;},
     dispose(){objects.forEach(m=>m.geometry.dispose());toys.forEach(q=>q.dispose());player.dispose();guests.forEach(q=>q.dispose())}};
 }
 const cos=Math.cos;
-export function render(e:Engine,scene:T.Scene,cam:T.Camera,rect:DOMRect){
+export function render(e:Engine,scene:T.Scene,cam:T.PerspectiveCamera,rect:DOMRect,dt=.016){
   e.r.setScissorTest(false);e.r.setViewport(0,0,e.w,e.h);
   e.r.setClearColor(0x19152f);e.r.clear();
-  const y=e.h-rect.bottom;
-  e.r.setScissor(rect.x,y,rect.width,rect.height);e.r.setViewport(rect.x,y,rect.width,rect.height);
-  e.r.setScissorTest(true);e.r.render(scene,cam);e.r.setScissorTest(false);e.r.setViewport(0,0,e.w,e.h);
+  e.lens.draw(scene,cam,dt,{rects:[{x:rect.x,y:rect.y,w:rect.width,h:rect.height,go(){}}],vignette:.35});
 }

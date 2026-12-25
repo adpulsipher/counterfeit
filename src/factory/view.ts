@@ -114,11 +114,11 @@ export function openFactory(app:App,initial:Tab='Factory'){
     fill(badge,tag(inside?'Inside':'Assembly line '+(zone+1)),h('strong',null,current.name));
     fill(actions, ...wings.map((q,i)=>btn((i<level?'★ ':'')+q.name,()=>visit(i),zone===i)));
     const users=[...b.scores].sort((a,c)=>c[1]-a[1]).slice(0,5);
-    panel.append(tag('COMMUNITY PROJECT'),h('h2',null,next?.name??'Festival power'),
+    panel.append(tag('Everyone is building'),h('h2',null,next?.name??'Festival power'),
       h('div.partsLine',null,h('b',null,b.total+' / '+goal),' parts'),progress,
       note(next?'Unlock '+next.reward+' and start a double-parts event for everyone.':'The factory is complete! Every 250 parts starts a new festival.'));
     if(!factory.online&&factory.pending())panel.append(note(factory.alone?'These parts are only counted in this browser.':'Includes pending parts. Bonuses and totals are confirmed when you reconnect.'));
-    if(factory.now()<b.event)panel.append(h('div.workEvent',null,'✦ '+wings[b.eventIndex].event+' · 2× parts'));
+    if(factory.now()<b.event)panel.append(h('div.workEvent',null,wings[b.eventIndex].event,h('b',null,'Double parts')));
     panel.append(h('div.rule'),h('h3',null,inside?current.name:'Your shift'),
       note('Each finished match adds 5 parts, or 8 for a win. You’ve contributed '+(b.scores.get(factory.id)||0)+'.'));
     if(open)panel.append(btn(inside?'Build '+current.reward:'Enter '+current.name,()=>{
@@ -129,12 +129,12 @@ export function openFactory(app:App,initial:Tab='Factory'){
     if(inside)panel.append(btn('Return to the floor',()=>visit(zone)));
     else panel.append(note('Tap the floor to move or use WASD and the arrow keys.'));
     const track=h('div.workTrack',null,h('i'),marker=h('span'));
-    const strike=btn('Stamp a gear · '+hits+'/3',()=>{
+    const strike=btn('Stamp a gear ('+hits+' of 3)',()=>{
       if(t<rest)return;
       const good=Math.abs(Math.sin(t*3.62))<.312;
       hits=good?hits+1:0;
       if(hits===3){hits=0;rest=t+3;void sync('part');toast('Gear complete!');}
-      strike.textContent=good?'Stamp a gear · '+hits+'/3':'Missed! Try again · 0/3';
+      strike.textContent=good?'Stamp a gear ('+hits+' of 3)':'Missed! Try again';
     });
     stampButton=strike;
     panel.append(note('Stamp three times in the mint zone to add a part.'),track,strike,h('div.rule'),h('h3',null,'Founders’ wall'),
@@ -150,14 +150,14 @@ export function openFactory(app:App,initial:Tab='Factory'){
       d.paint=Math.floor(Math.random()*palette.length);d.trim=(d.paint+4)%palette.length;
       setToy();draw();
     }),btn('Equip',equip,true));
-    panel.append(tag('BUILD-A-TOY WORKSHOP'),title,
+    panel.append(tag('Your workbench'),title,
       h('div.workRow',null,...['Parts','Paint','Motion','Saved'].map(k=>btn(k,()=>{page=k;draw()},page===k))));
     const field=(k:Part)=>{
       const a=choices[k];
       const row=h('div.choiceGrid');
       a.forEach((name,i)=>{
         const locked=k==='head'&&i>4+factory.book.opened.length;
-        const b=btn(locked?name+' · '+wings[i-5].goal+' parts':name,()=>{d[k]=i;setToy();draw()},d[k]===i);
+        const b=btn(locked?name+' ('+wings[i-5].goal+' parts)':name,()=>{d[k]=i;setToy();draw()},d[k]===i);
         b.disabled=locked;row.append(b);
       });
       panel.append(h('h3',null,k[0].toUpperCase()+k.slice(1)),row);
@@ -193,7 +193,7 @@ export function openFactory(app:App,initial:Tab='Factory'){
     }
     if(page==='Saved'){
       const saved=workshop.saved();
-      panel.append(h('h3',null,'Your designs · '+saved.length+'/40'));
+      panel.append(h('h3',null,'Your designs ('+saved.length+' of 40)'));
       if(!saved.length)panel.append(note('Save your first design below. Your saved toys stay on this device.'));
       saved.forEach(code=>panel.append(h('div.workRow',null,btn(unpack(code)!.title,()=>{d=unpack(code)!;setToy();draw()},code===pack(d)),btn('Remove',()=>{workshop.forget(code);draw()}))));
     }
@@ -211,7 +211,7 @@ export function openFactory(app:App,initial:Tab='Factory'){
   }
   function gallery(){
     const b=factory.book,cycle=week(factory.now()),entries=subPage==='This week'?b.results(cycle):b.winners(factory.now());
-    panel.append(tag('COMMUNITY SHOWROOM'),h('h2',null,'Maker’s choice'),
+    panel.append(tag('Made by players'),h('h2',null,'Maker’s choice'),
       note('One vote per maker. Change your pick until Monday at 00:00 UTC. The top toy joins the permanent collection for everyone. Earliest entry wins ties.'),
       h('div.workRow',null,...['This week','Winners'].map(n=>btn(n,()=>{subPage=n;selectedId='';draw()},subPage===n))));
     const selected=entries.find(v=>v.id===selectedId)??entries[0];
@@ -221,7 +221,7 @@ export function openFactory(app:App,initial:Tab='Factory'){
     fill(badge,h('strong',null,d.title),tag(factory.alias(selected.owner)));
     for(const entry of entries){
       const design=unpack(entry.code)!;
-      const choice=btn(design.title+' · '+entry.votes+' ♥',()=>{selectedId=entry.id;draw()},entry===selected);
+      const choice=btn(design.title+'  '+entry.votes+' ♥',()=>{selectedId=entry.id;draw()},entry===selected);
       panel.append(choice);
     }
     if(subPage==='Winners'){actions.append(btn('Collect & equip',equip,true));return;}
@@ -264,8 +264,8 @@ export function openFactory(app:App,initial:Tab='Factory'){
       if(marker)marker.style.left=(50+48*Math.sin(t*3.62))+'%';
       if(marker)marker.style.opacity=rest>t?'.18':'1';
       if(stampButton){
-        if(rest>t){stampButton.disabled=true;stampButton.textContent='Cooling down · '+Math.ceil(rest-t)+'s';}
-        else if(stampButton.disabled){stampButton.disabled=false;stampButton.textContent='Stamp a gear · 0/3';}
+        if(rest>t){stampButton.disabled=true;stampButton.textContent='Cooling down, '+Math.ceil(rest-t)+' s';}
+        else if(stampButton.disabled){stampButton.disabled=false;stampButton.textContent='Stamp a gear (0 of 3)';}
       }
     }else if(toy){
       if(stale&&t-builtAt>.1)build();
@@ -278,7 +278,7 @@ export function openFactory(app:App,initial:Tab='Factory'){
       poll=factory.cloud?(factory.online?4:12):factory.online?1.2:4;
       void factory.sync(pos).then(()=>{
         if(!root.isConnected)return;
-        const label=factory.alone?'Just this browser':factory.online?'● Shared · '+factory.live.length+' on floor':'Offline · '+factory.pending()+' queued';
+        const label=factory.alone?'Just this browser':factory.online?'Shared, '+factory.live.length+' here now':(factory.pending()?'Offline, '+factory.pending()+' waiting to send':'Offline');
         const changed=status.textContent!==label;
         status.textContent=label;
         if(tab==='Factory'){

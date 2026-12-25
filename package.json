@@ -12,8 +12,8 @@
     "site": "npm run build && node tools/site.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/grandstander": "^5.3.1",
-    "@fontsource/bagel-fat-one": "^5.3.1",
+    "@fontsource-variable/familjen-grotesk": "^6.0.0",
+    "@fontsource/londrina-solid": "^6.0.0",
     "jsqr": "^1.4.0",
     "peerjs": "^1.5.5",
     "qrcode-generator": "^2.0.4",

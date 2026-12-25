@@ -6,7 +6,7 @@ export const U = {
   uLight: { value: WHITE as THREE.Texture }, uLightR: { value: new THREE.Vector4(0, 0, 1, 1) }, uLightK: { value: 1 },
   uMask: { value: WHITE as THREE.Texture }, uMaskR: { value: new THREE.Vector4(0, 0, 1, 1) },
   uSee: { value: 0 }, // 0 everything, 1 top-down mask, 2 first-person radius
-  uEye: { value: new THREE.Vector4(0, 0, 9, 0) }, uDark: { value: new THREE.Color('#17132e') },
+  uEye: { value: new THREE.Vector4(0, 0, 9, 0) }, uDark: { value: new THREE.Color('#13233a') },
   uMoon: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uMoonK: { value: 0 }, uTime: { value: 0 },
 };
 const FRAG_HEAD = `
@@ -23,7 +23,7 @@ float moonAt(vec2 p) { float m = 0.; for (int i = 0; i < 3; i++) m = max(m, 1. -
 vec3 lampLight(vec3 wp) { vec3 l = texture2D(uLight, (wp.xz - uLightR.xy) * uLightR.zw).rgb * 1.55 * uLightK; return l + moonAt(wp.xz) * vec3(.62, .78, 1.25); }
 vec3 veil(vec3 c, vec3 glow) {
   float s = seen(); vec3 g = vec3(dot(c, vec3(.3, .59, .11)));
-  vec3 off = mix(c, g, .75) * uDark * 5. + uDark * .5;
+  vec3 off = mix(c, g, .75) * uDark * 4.2 + uDark * .32;
   if (uSee > 1.5) off = uDark * .35;
   return mix(off, c, s) + glow * mix(uSee > 1.5 ? .25 : .0, 1., s);
 }`;

@@ -170,7 +170,7 @@ export function bedroom(e:Engine,d:Display){
     camera.position.set(x,2.28+depth*.432,z+depth);
     camera.lookAt(x,1.875,z-.07);camera.updateProjectionMatrix();
     if(e.quality)e.r.shadowMap.needsUpdate=true;
-    e.r.setScissorTest(false);e.r.setViewport(0,0,e.w,e.h);e.r.render(scene,camera);
+    e.r.setScissorTest(false);e.r.setViewport(0,0,e.w,e.h);e.lens.draw(scene,camera,dt,{focus:depth,deep:4.5,soft:.6,vignette:.8});
   }
   return {frame,keys,point,zoom:()=>zoom=zoom===1?1.61:1,dispose(){
     sun.shadow.dispose();geo.dispose();player.dispose();exhibits.forEach(q=>q.dispose());pets.forEach(q=>q.geometry.dispose());

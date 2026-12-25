@@ -44,7 +44,7 @@ function arcade(){
     const best=p.album[key];
     p.album[key]=Math.max(v,best);
     save();
-    fill(root,h('h2',null,v>best?'New record!':'Round over'),h('p',null,v+' points • Best '+p.album[key]),control('Play again',tap?reflex:memory,true),control('Other games',select));
+    fill(root,h('h2',null,v>best?'New record!':'Round over'),h('p',null,v+' points. Your best is '+p.album[key]+'.'),control('Play again',tap?reflex:memory,true),control('Other games',select));
   }
   function reflex(){
     const board=h('div.arcadeTiles'), clock=h('h3');
@@ -61,7 +61,7 @@ function arcade(){
     timer=window.setInterval(()=>{
       if(!panel.el.isConnected)return clearInterval(timer);
       const t=Math.ceil((end-performance.now())/1000);
-      clock.textContent=points+' points • '+t+'s';
+      clock.textContent=points+' points, '+t+' s left';
       if(t<=0)score(points,true);
     },80);
   }
@@ -75,7 +75,7 @@ function arcade(){
       if(cursor===seq.length)next();
     }));
     function next(){
-      ready=false;cursor=0;seq.push(Math.floor(Math.random()*4));clock.textContent='Watch • round '+seq.length;
+      ready=false;cursor=0;seq.push(Math.floor(Math.random()*4));clock.textContent='Watch closely. Round '+seq.length;
       let step=0;
       timer=window.setInterval(()=>{
         if(!panel.el.isConnected)return clearInterval(timer);
@@ -87,7 +87,7 @@ function arcade(){
     }
     board.append(...pads);fill(root,clock,h('p',null,'Repeat the pattern in order.'),board);next();
   }
-  function select(){fill(root,control('Button rush • Best '+p.album.taps,reflex,true),control('Echo • Best '+p.album.best,memory));}
+  function select(){fill(root,control('Button rush (best '+p.album.taps+')',reflex,true),control('Echo • Best '+p.album.best,memory));}
   select();
 }
 export function openRoom(app:App){
@@ -113,9 +113,9 @@ export function openRoom(app:App){
       control('Decorate',decorate,true),control('Shelf',shelf),control('Shop',()=>{close();openShop(app)}),control('Friends',friends)],
       control('Arcade',arcade),control('Zoom',()=>current?.zoom()));
     fill(root,h('div.roomHead',null,control('Done',close),
-      h('div.roomPlate',null,h('b',null,d.name+'’s room'),h('small',null,d.rank+' • '+d.awards+'/7 trophies')),
+      h('div.roomPlate',null,h('b',null,d.name+'’s room'),h('small',null,d.rank+', '+d.awards+' of 7 trophies')),
       control('Rewards',()=>openProgress(app))),
-      h('div.roomFoot',null,h('p',null,matchMedia('(pointer:coarse)').matches?'Tap the floor to walk':'Tap the floor to walk • WASD'),bar));
+      h('div.roomFoot',null,h('p',null,matchMedia('(pointer:coarse)').matches?'Tap the floor to walk':'Click the floor or use WASD to walk'),bar));
   }
   function decorate(){
     const list=h('div.decoration');

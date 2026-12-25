@@ -132,7 +132,7 @@ export class RoyaleView {
   solid(w: World, x: number, y: number, gt: number): [number, number] { const [a, b] = pushOut(x, y, this.wallList(), this.chestList(), this.g.now); return a !== x || b !== y ? w.move(a, b, 0, 0, gt) : [x, y]; }
   scan() {
     const g = this.g, k = this.kit; this.prompt = null; this.near = null; if (!k || !g.alive || g.phase !== 'play') return;
-    if (k.air) { const over = g.world.inside(g.x, g.y); this.prompt = { k: 'land', text: over ? 'Land here' : 'Glide over a room to land', note: `${Math.max(0, Math.ceil(k.land - g.now))}` }; if (!over) this.prompt.c = '#6a5593'; return; }
+    if (k.air) { const over = g.world.inside(g.x, g.y); this.prompt = { k: 'land', text: over ? 'Land here' : 'Glide over a room to land', note: `${Math.max(0, Math.ceil(k.land - g.now))}` }; if (!over) this.prompt.c = '#55709c'; return; }
     let m = 2.3; for (const q of this.chests) { const d = dist(q.c.x, q.c.y, g.x, g.y); if (!q.c.open && (q.c.at ?? 0) <= g.now && d < m && g.world.los(g.x, g.y, q.c.x, q.c.y, g.gt)) { m = d; this.prompt = { k: 'open', i: q.c.i, text: q.c.gold ? 'Open the delivery' : q.c.ammo ? 'Grab ammo' : 'Open chest', c: q.c.gold ? '#ffb92e' : q.c.ammo ? '#2f74c9' : '#a864bd' }; } }
     if (!this.prompt && !k.guns.includes(null)) { m = 1.8; for (const { l } of this.loot.values()) if (l.k === 'gun') { const d = dist(l.x, l.y, g.x, g.y); if (d < m) { m = d; this.prompt = { k: 'take', i: l.i, text: `Swap for ${GUNS[l.g!].name}`, note: RARE[l.r!].name, c: RARE[l.r!].c }; } } }
     if (g.killLeft >= 0) { let b = REACH + 0.35; const W = this.wallList(); for (const e of this.foes()) { const d = dist(e.x, e.y, g.x, g.y); if (d < b && g.world.los(g.x, g.y, e.x, e.y, g.gt) && !W.some((w) => cross(g.x, g.y, e.x, e.y, ...wallEnds(w)) >= 0)) { b = d; this.near = e.id; } } }
@@ -200,7 +200,7 @@ export class RoyaleView {
   marks(w = 0.45): string {
     const r = this.ring, z = this.zone; if (!r || !z) return ''; let s = `<path fill-rule="evenodd" d="M-200-200H200V200H-200Z M${r.x - r.r} ${r.y}a${r.r} ${r.r} 0 1 0 ${r.r * 2} 0a${r.r} ${r.r} 0 1 0 ${-r.r * 2} 0Z" fill="#8a2be2" fill-opacity=".42"/><circle cx="${r.x}" cy="${r.y}" r="${r.r}" fill="none" stroke="#ff8df0" stroke-width="${w}"/>`; if (z.nr > 0.5) s += `<circle cx="${z.nx}" cy="${z.ny}" r="${z.nr}" fill="none" stroke="#fff" stroke-width="${w}" stroke-dasharray="1.6 1"/>`;
     for (const { c } of this.chests) if (c.ammo && !c.open) s += `<rect x="${c.x - w * 1.1}" y="${c.y - w * 1.1}" width="${w * 2.2}" height="${w * 2.2}" fill="#4fb6ff" stroke="#152a55" stroke-width="${w * 0.4}"/>`;
-    for (const { c } of this.chests) if (c.gold && !c.open) s += `<circle cx="${c.x}" cy="${c.y}" r="${w * 3.2}" fill="#ffb92e" stroke="#452306" stroke-width="${w * 0.8}"/>`; return s;
+    for (const { c } of this.chests) if (c.gold && !c.open) s += `<circle cx="${c.x}" cy="${c.y}" r="${w * 3.2}" fill="#ffb92e" stroke="#2b1806" stroke-width="${w * 0.8}"/>`; return s;
   }
   face(a: number, dt: number) { return angLerp(a, this.aim, 1 - Math.exp(-dt * 26)); }
 }

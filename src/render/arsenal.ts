@@ -67,11 +67,11 @@ export function wallModel(hurt: boolean): Geo {
 export function stormFloor() {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: { value: new THREE.Vector4() }, n: { value: new THREE.Vector4() }, t: { value: 0 } },
     vertexShader: 'varying vec2 p; void main(){ vec4 w = modelMatrix * vec4(position,1.); p = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: 'uniform vec4 c,n; uniform float t; varying vec2 p; void main(){ float d=distance(p,c.xy)-c.z; float w=sin(p.x*.8+t*1.3+sin(p.y*.6-t))*.5+.5; vec3 k=mix(vec3(.42,.12,.85),vec3(.95,.3,.85),w*.55); float a=smoothstep(0.,.5,d)*(.4+.13*w); float e=1.-smoothstep(.0,.22,abs(d)); vec3 o=mix(k,vec3(1.,.62,1.),e); a=max(a,e*.95); float q=1.-smoothstep(.05,.13,abs(distance(p,n.xy)-n.z)); float s=step(.35,fract(atan(p.y-n.y,p.x-n.x)*n.z*.32)); q*=s*n.w; o=mix(o,vec3(1.),q); a=max(a,q*.8); if(a<.01) discard; gl_FragColor=vec4(o,a); }' });
+    fragmentShader: 'uniform vec4 c,n; uniform float t; varying vec2 p; void main(){ float d=distance(p,c.xy)-c.z; float w=sin(p.x*.8+t*1.3+sin(p.y*.6-t))*.5+.5; vec3 k=mix(vec3(.42,.12,.85),vec3(.95,.3,.85),w*.55); float a=smoothstep(0.,.5,d)*(.4+.13*w); float e=1.-smoothstep(.0,.22,abs(d)); vec3 o=mix(k,vec3(1.,.62,1.),e); a=max(a,e*.95); float q=1.-smoothstep(.05,.13,abs(distance(p,n.xy)-n.z)); float s=step(.35,fract(atan(p.y-n.y,p.x-n.x)*n.z*.32)); q*=s*n.w; o=mix(o,vec3(1.),q); a=max(a,q*.8); if(a<.01) discard; gl_FragColor=vec4(pow(o,vec3(2.2)),a);\n#include <colorspace_fragment>\n }' });
   const f = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), m); f.rotation.x = -PI / 2; f.position.y = 0.14; f.renderOrder = 4; f.frustumCulled = false; return f;
 }
 export function stormWall() {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, r: { value: 1 } }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: 'uniform float t,r; varying vec2 u; void main(){ float x=u.x*r*3.; float w=sin(x*2.+t*2.+sin(u.y*9.-t*2.4))*.5+.5; float a=(1.-u.y)*(.3+.35*w); a+=.5*(1.-smoothstep(0.,.05,u.y)); gl_FragColor=vec4(mix(vec3(.5,.18,1.),vec3(1.,.5,.95),w),a); }' });
+    fragmentShader: 'uniform float t,r; varying vec2 u; void main(){ float x=u.x*r*3.; float w=sin(x*2.+t*2.+sin(u.y*9.-t*2.4))*.5+.5; float a=(1.-u.y)*(.3+.35*w); a+=.5*(1.-smoothstep(0.,.05,u.y)); gl_FragColor=vec4(pow(mix(vec3(.5,.18,1.),vec3(1.,.5,.95),w),vec3(2.2)),a);\n#include <colorspace_fragment>\n }' });
   const c = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 96, 1, true), m); c.renderOrder = 6; c.frustumCulled = false; return c;
 }

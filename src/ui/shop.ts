@@ -51,7 +51,7 @@ export function openShop(app:App){
     if(d){fill(card,h('span',null,h('b',null,d.name),h('small',null,'Through this door')),h('button.btn.lamp',{onclick:act},'Go in'));return;}
     if(!i){fill(card,h('span',null,h('b',null,SEASONS[seasonId()%4]),h('small',null,'Walk up to anything on a stand. New things arrive every day.')));return;}
     const own=owns(itemKey(i.slot,i.id)),short=PRICE[i.rarity]-p.buttons,on=p.cos[i.slot]===i.id;
-    fill(card,h('span',null,h('b',null,i.name),h('small',{style:'color:'+RARITY_COLOR[i.rarity]},i.rarity[0].toUpperCase()+i.rarity.slice(1)+' '+SLOTS.find(q=>q.id===i.slot)!.name.toLowerCase().replace(/(sh)es$/,'$1').replace(/s$/,'')+(i.season!==undefined?', this season only':''))),
+    fill(card,h('span',null,h('b',null,i.name),h('small',{style:'--rc:'+RARITY_COLOR[i.rarity]},i.rarity[0].toUpperCase()+i.rarity.slice(1)+' '+SLOTS.find(q=>q.id===i.slot)!.name.toLowerCase().replace(/(sh)es$/,'$1').replace(/s$/,'')+(i.season!==undefined?', this season only':''))),
       own?h('button.btn.lamp',{disabled:on,onclick:()=>wear(i)},on?'Wearing it':'Wear it'):h('button.btn.lamp',{disabled:short>0,onclick:()=>buy(i)},short>0?short+' more needed':['Buy for ',coin(),String(PRICE[i.rarity])]));
   };
   root.append(...tags,h('div.roomHead',null,h('button.btn.quiet',{onclick:()=>close()},icon('back'),'Leave'),h('div.roomPlate',null,h('b',null,'Toy shop'),h('small',null,SEASONS[seasonId()%4])),purse),h('div.roomFoot',null,card));

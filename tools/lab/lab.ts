@@ -1,7 +1,7 @@
-import '@fontsource/bagel-fat-one';
+import '../../src/ui/type.css';
 import { Engine } from '../../src/render/engine'; import { World } from '../../src/core/world'; import { MAPS } from '../../src/maps'; import { LOBBY } from '../../src/maps/lobby'; import { Toy, brokenToy } from '../../src/render/toy'; import { DEFAULT_COS, ITEMS } from '../../src/data/items';
 import { loadToys } from '../../src/render/toykit';
-await loadToys(); await document.fonts.load('20px "Bagel Fat One"');
+await loadToys(); await document.fonts.load('20px "Londrina Solid"');
 const q = new URLSearchParams(location.search), e = new Engine(document.getElementById('view') as any, +(q.get('q') || 2)), s = q.get('s') || 'top';
 (window as any).e = e; const rnd = (i: number) => { const c: any = { ...DEFAULT_COS, color: i % 14 }; for (const k of ['toy', 'hat', 'face', 'finish', 'key', 'pal']) { const l = ITEMS.filter((x) => x.slot === k); c[k] = l[(i * 5 + k.length) % l.length].id; } c.toy = ['captain', 'diver', 'robot', 'fox', 'dragon'][i % 5]; return c; };
 if (s === 'menu') { e.stage.set('menu', [rnd(2)]); let n = 0; const f = () => { e.stage.render(0.03); if (n++ < 90) requestAnimationFrame(f); else (window as any).ok = 1; }; f(); }

@@ -9,6 +9,8 @@ import { Geo, gearShape } from './geo';
 import { U, toyMat, texMat, cv, shade } from './materials';
 import { MODELS } from './props';
 
+/** The dark beyond the walls: each map keeps a hint of its own colour under the same ink-blue night. */
+const night = (d: World['def']) => (d.royale ? d.outside : '#' + new THREE.Color(d.outside).lerp(new THREE.Color('#0d1a2e'), 0.72).getHexString());
 const BLOCKS = ['#d9433b', '#3f7fb8', '#e0a82e', '#2fa39a', '#7a55c4', '#e58fa8', '#6c9f4f', '#e8762e'];
 const HALL_WALL: Record<string, WallStyle> = { playroom: 'blocks', workshop: 'planks', attic: 'planks' };
 
@@ -27,8 +29,8 @@ export class MapView {
       this.buildWalls();this.roomSigns();this.props();
     }
     this.group.add(this.walls);
-    const out = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), texMat(floorTex('plank', d.outside, d.outside), { color: '#8d88aa' })); out.rotation.x = -Math.PI / 2; out.position.set(0, -0.06, 0); const uv = out.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 26, uv.getY(i) * 26); this.group.add(out);
-    const r = rng(7), stars = cv(1024, 512, (c) => { const q = c.createLinearGradient(0, 0, 0, 512); q.addColorStop(0, d.outside); q.addColorStop(0.5, '#' + new THREE.Color(d.outside).multiplyScalar(2.6).getHexString()); q.addColorStop(1, d.outside); c.fillStyle = q; c.fillRect(0, 0, 1024, 512); for (let i = 0; i < 90; i++) { const x = r() * 1024, y = r() * 230, s = 3 + r() * 6; c.fillStyle = d.id === 'workshop' ? 'rgba(255,190,110,.55)' : 'rgba(205,255,190,.75)'; c.beginPath(); for (let k = 0; k < 10; k++) { const a = k * 0.628, R = k % 2 ? s * 0.45 : s; c.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); } c.fill(); } });
+    const out = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), texMat(floorTex('plank', night(d), night(d)), { color: '#8b96ab' })); out.rotation.x = -Math.PI / 2; out.position.set(0, -0.06, 0); const uv = out.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 26, uv.getY(i) * 26); this.group.add(out);
+    const r = rng(7), stars = cv(1024, 512, (c) => { const night = (q: World['def']) => '#' + new THREE.Color(q.outside).lerp(new THREE.Color('#0d1a2e'), 0.78).getHexString(); const q = c.createLinearGradient(0, 0, 0, 512); q.addColorStop(0, night(d)); q.addColorStop(0.5, '#' + new THREE.Color(night(d)).multiplyScalar(2.3).getHexString()); q.addColorStop(1, night(d)); c.fillStyle = q; c.fillRect(0, 0, 1024, 512); for (let i = 0; i < 90; i++) { const x = r() * 1024, y = r() * 230, s = 3 + r() * 6; c.fillStyle = d.id === 'workshop' ? 'rgba(255,190,110,.55)' : 'rgba(222,240,186,.6)'; c.beginPath(); for (let k = 0; k < 10; k++) { const a = k * 0.628, R = k % 2 ? s * 0.45 : s; c.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); } c.fill(); } });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 16), new THREE.MeshBasicMaterial({ map: stars, side: THREE.BackSide, depthWrite: false, toneMapped: false })); this.dome.renderOrder = -10; this.group.add(this.dome);
     if (d.train) this.train(); if (d.belts) this.buildBelts(); if (d.gear) this.buildGear(); if (d.moon) this.moon(); this.buildDoors();
     if(d.zone)this.animateZone=landmarks(w,g=>this.mesh(g,this.group,false));
@@ -72,10 +74,11 @@ export class MapView {
     const w = this.w, rooms = w.def.rooms.filter((r) => !r.hall && LOOK[r.id]); if (!rooms.length) return;
     const CW = 512, CH = 320, cols = 4, rows = Math.ceil(rooms.length / cols), pt = (floor: boolean) => cv(CW * cols, CH * rows, (c) => rooms.forEach((r, i) => {
       const X = (i % cols) * CW, Y = Math.floor(i / cols) * CH, k = LOOK[r.id]; c.save(); c.translate(X, Y); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-      if (!floor) { c.fillStyle = '#2a1f42'; c.beginPath(); c.roundRect(4, 4, CW - 8, 120, 30); c.fill(); c.strokeStyle = k.c; c.lineWidth = 9; c.stroke(); }
-      const sc = floor ? 7.6 : 3.2, ic = new Path2D(k.p); let px = 72; const font = () => (c.font = `${px}px "Bagel Fat One", sans-serif`); font(); const room = floor ? CW - 36 : CW - 150; while (c.measureText(r.name).width > room) { px -= 2; font(); }
-      if (floor) { c.save(); c.translate(CW / 2 - 12 * sc, 8); c.scale(sc, sc); c.strokeStyle = 'rgba(32,20,50,.85)'; c.lineWidth = 2; c.stroke(ic); c.fillStyle = '#fff6e6'; c.fill(ic, 'evenodd'); c.restore(); c.strokeStyle = 'rgba(32,20,50,.9)'; c.lineWidth = 17; c.strokeText(r.name, CW / 2, 254); c.fillStyle = '#fff6e6'; c.fillText(r.name, CW / 2, 254); }
-      else { c.save(); c.translate(26, 26); c.scale(sc, sc); c.fillStyle = k.c; c.fill(ic, 'evenodd'); c.restore(); c.fillStyle = '#fff6e6'; c.fillText(r.name, CW / 2 + 44, 68); }
+      if (!floor) { c.fillStyle = '#f0e2c3'; c.fillRect(4, 4, CW - 8, 120); c.fillStyle = k.c; c.fillRect(4, 4, 112, 120); c.strokeStyle = '#1a2640'; c.lineWidth = 3; c.strokeRect(126, 13, CW - 143, 102); }
+      const sc = floor ? 7.6 : 3.2, ic = new Path2D(k.p); let px = 72; const font = () => (c.font = `${px}px "Londrina Solid", sans-serif`); font(); const room = floor ? CW - 36 : CW - 172; while (c.measureText(r.name).width > room) { px -= 2; font(); }
+      if (floor) { c.save(); c.translate(CW / 2 - 12 * sc, 8); c.scale(sc, sc); c.strokeStyle = 'rgba(14,22,38,.34)'; c.lineWidth = 1; c.stroke(ic); c.fillStyle = '#f4e8cd'; c.fill(ic, 'evenodd'); c.restore(); c.strokeStyle = 'rgba(14,22,38,.34)'; c.lineWidth = 8; c.strokeText(r.name, CW / 2, 254); c.fillStyle = '#f4e8cd'; c.fillText(r.name, CW / 2, 254); // stencilled on, then walked over for years
+        c.globalCompositeOperation = 'destination-out'; for (let n = 0; n < 420; n++) { const a = (n * 2.399 + i) % 6.283, u = ((n * 73 + i * 31) % 512), v = ((n * 137 + i * 57) % 300), l = 3 + (n * 7) % 17; c.strokeStyle = `rgba(0,0,0,${0.16 + (n % 5) * 0.1})`; c.lineWidth = 0.8 + (n % 4) * 0.7; c.beginPath(); c.moveTo(u, v); c.lineTo(u + Math.cos(a) * l, v + Math.sin(a) * l * 0.5); c.stroke(); } c.globalCompositeOperation = 'source-over'; }
+      else { c.save(); c.translate(26, 26); c.scale(sc, sc); c.fillStyle = '#1a2640'; c.fill(ic, 'evenodd'); c.restore(); c.fillStyle = '#1a2640'; c.fillText(r.name, CW / 2 + 56, 68); }
       c.restore();
     }));
     const quads = (list: { i: number; v: number[][]; n: number[]; h: number }[]) => { const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = []; for (const q of list) { const b = pos.length / 3, u = (q.i % cols) / cols, t = Math.floor(q.i / cols) / rows; q.v.forEach((p, j) => { pos.push(p[0], p[1], p[2]); nor.push(q.n[0], q.n[1], q.n[2]); uv.push(u + (j === 1 || j === 2 ? 1 / cols : 0), 1 - t - (j < 2 ? q.h / rows : 0)); }); idx.push(b, b + 1, b + 2, b, b + 2, b + 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g; };
@@ -180,7 +183,7 @@ export class MapView {
   }
   private moon() {
     for (const m of this.w.def.moon!) {
-      const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0.1 } }, vertexShader: 'varying float h; void main(){ h = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'varying float h; uniform float k; void main(){ gl_FragColor = vec4(vec3(.55,.7,1.) * k * h * (1.-h) * 3., 1.); }' });
+      const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0.1 } }, vertexShader: 'varying float h; void main(){ h = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'varying float h; uniform float k; void main(){ gl_FragColor = vec4(vec3(.3,.45,1.) * k * h * (1.-h) * 1.6, 1.); }' });
       const c = new THREE.Mesh(new THREE.CylinderGeometry(m.r * 0.42, m.r * 0.92, 11, 28, 1, true), mat); c.position.y = 5.5; this.shafts.push(c); this.group.add(c);
     }
   }
@@ -204,7 +207,7 @@ export class MapView {
   dispose() { this.group.traverse((o) => { if(o instanceof THREE.InstancedMesh)o.dispose();if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); }); this.light.dispose(); this.group.removeFromParent(); }
 }
 const texCache: Record<string, THREE.Texture> = {};
-function letterTex() { return (texCache.letters ||= cv(1024, 512, (c) => { c.clearRect(0, 0, 1024, 512); c.fillStyle = '#fff4e0'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '108px "Bagel Fat One", sans-serif'; for (let i = 0; i < 26; i++) c.fillText(String.fromCharCode(65 + i), (i % 8) * 128 + 64, (i >> 3) * 128 + 70); })); }
+function letterTex() { return (texCache.letters ||= cv(1024, 512, (c) => { c.clearRect(0, 0, 1024, 512); c.fillStyle = '#fff4e0'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '108px "Londrina Solid", sans-serif'; for (let i = 0; i < 26; i++) c.fillText(String.fromCharCode(65 + i), (i % 8) * 128 + 64, (i >> 3) * 128 + 70); })); }
 function rugTex(a: string, b: string) {
   return cv(1024, 1024, (c) => {
     const C = 512; c.fillStyle = shade(a, 0.75); c.fillRect(0, 0, 1024, 1024); const ring = (r: number, col: string) => { c.fillStyle = col; c.beginPath(); c.arc(C, C, r, 0, 7); c.fill(); };

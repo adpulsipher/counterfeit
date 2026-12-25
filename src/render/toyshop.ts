@@ -99,7 +99,7 @@ export function toyshop(e:Engine,look:Cosmetics,stock:Item[]){
     cx+=(at.x*.86-cx)*Math.min(1,dt*4);cz+=(at.z*.5-cz)*Math.min(1,dt*4);
     camera.position.set(cx,3.1+depth*.4,cz+depth);camera.lookAt(cx,1.5,cz-.8);camera.updateProjectionMatrix();
     if(e.quality)e.r.shadowMap.needsUpdate=true;
-    e.r.setScissorTest(false);e.r.setViewport(0,0,e.w,e.h);e.r.render(scene,camera);
+    e.r.setScissorTest(false);e.r.setViewport(0,0,e.w,e.h);e.lens.draw(scene,camera,dt,{focus:depth,deep:4,soft:.6,vignette:.8});
   }
   return {frame,keys,
     /** Tap the floor to walk, or something on sale to walk up to it. */
