@@ -13,8 +13,10 @@ export function rank(xp:number){
   return (tier>=20?'Prestige '+Math.floor(tier/20)+', ':'')+'Level '+(1+tier%20);
 }
 import { contribute } from '../factory/view';
-export function recordRound(toy:string,won:boolean,tasks:number,kills:number){
+import { played } from '../factory/tycoon';
+export function recordRound(toy:string,won:boolean,tasks:number,kills:number,mode='classic'){
   contribute(won);
+  played(p.works,won,mode);
   const a=p.album;
   periods(a);
   const before=Math.floor(a.xp/250);

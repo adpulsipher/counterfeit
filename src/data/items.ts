@@ -1,7 +1,7 @@
 import { featured, type Series } from './series';
 export type Slot = 'toy' | 'hat' | 'face' | 'finish' | 'key' | 'pal' | 'trail' | 'brk' | 'aura' | 'finisher';
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
-export interface Item { id: string; slot: Slot; name: string; rarity: Rarity; free?: boolean; series?: Series; season?: number; mastery?: boolean }
+export interface Item { id: string; slot: Slot; name: string; rarity: Rarity; free?: boolean; series?: Series; season?: number; mastery?: boolean; /** Only the toy factory makes it. */ works?: boolean }
 export const PRICE: Record<Rarity, number> = { common: 50, uncommon: 110, rare: 220, epic: 400, legendary: 750 };
 export const RARITY_COLOR: Record<Rarity, string> = { common: '#b9b3d6', uncommon: '#6fcf97', rare: '#5aa9ff', epic: '#d07bff', legendary: '#ffbf3f' };
 export const SLOTS: { id: Slot; name: string; about: string }[] = [
@@ -18,7 +18,7 @@ export const SLOTS: { id: Slot; name: string; about: string }[] = [
 ];
 const mk = (slot: Slot, rows: string): Item[] => rows.trim().split('\n').map((l) => {
   const [id, name, r, x = ''] = l.split('|').map((s) => s.trim());
-  return { id, slot, name, rarity: (r === 'free' ? 'common' : r) as Rarity, free: r === 'free', season: x[0] === 's' ? +x[1] : undefined, mastery: x === 'm' || undefined };
+  return { id, slot, name, rarity: (r === 'free' ? 'common' : r) as Rarity, free: r === 'free', season: x[0] === 's' ? +x[1] : undefined, mastery: x === 'm' || undefined, works: x === 'w' || undefined };
 });
 export const ITEMS: Item[] = [
   ...mk('toy', `
@@ -67,7 +67,10 @@ castle|Tiny castle|legendary
 antlers|Twinkle antlers|epic|s0
 bloom|Blossom crown|epic|s1
 sunhat|Straw sunhat|epic|s2
-pumpkin|Pumpkin cap|epic|s3`),
+pumpkin|Pumpkin cap|epic|s3
+hardhat|Hard hat|uncommon|w
+chimney|Smokestack hat|epic|w
+goldhat|Golden hard hat|legendary|w`),
   ...mk('face', `
 classic|As it came|free
 sleepy|Sleepy|common
@@ -96,7 +99,9 @@ porcelain|Blue porcelain|epic
 gold|Solid gold|legendary
 galaxy|Galaxy resin|legendary
 foil|Collector's foil|epic|m
-prism|Master's prism|legendary|m`),
+prism|Master's prism|legendary|m
+blueprint|Blueprint|rare|w
+copper|Boiler copper|legendary|w`),
   ...mk('key', `
 brass|Brass key|free
 heart|Heart key|common
@@ -111,7 +116,9 @@ bolt|Lightning key|legendary
 flake|Snowflake key|rare|s0
 fan|Paper fan key|rare|s1
 sun|Sunshine key|rare|s2
-leaf|Maple key|rare|s3`),
+leaf|Maple key|rare|s3
+wrench|Spanner key|uncommon|w
+valve|Valve wheel key|rare|w`),
   ...mk('pal', `
 none|No pal|free
 marble|Lucky marble|common
@@ -126,7 +133,9 @@ engine|Tiny engine|legendary
 snowman|Snowman|legendary|s0
 koi|Koi kite|legendary|s1
 crab|Beach crab|legendary|s2
-hedgehog|Hedgehog|legendary|s3`),
+hedgehog|Hedgehog|legendary|s3
+hopper|Dropper bot|epic|w
+forklift|Tiny forklift|legendary|w`),
   ...mk('trail', `
 none|No trail|free
 dust|Dust puffs|common
@@ -150,7 +159,8 @@ dragon|Jade spirit|legendary
 snow|Snow globe|epic|s0
 lanterns|Lantern parade|epic|s1
 fireflies|Fireflies|epic|s2
-leaves|Autumn swirl|epic|s3`),
+leaves|Autumn swirl|epic|s3
+parcels|Conveyor loop|legendary|w`),
   ...mk('finisher', `
 none|Key pull|free
 magnet|Magnet mayhem|rare
@@ -175,8 +185,8 @@ export const SEASONS = ['Snow globe season', 'Cherry festival', 'Golden summer',
 export function seasonId(ms = Date.now()) { const d = new Date(ms), m = d.getUTCMonth(); return (d.getUTCFullYear() + +(m === 11)) * 4 + Math.floor(((m + 1) % 12) / 3); }
 export const seasonEnd = () => { const d = new Date(), m = d.getUTCMonth(); return Date.UTC(d.getUTCFullYear(), m + 3 - ((m + 1) % 3), 1); };
 export const inSeason = (i: Item) => i.season === undefined || i.season === seasonId() % 4;
-/** Seasonal items leave the shop with their season, and mastery finishes are never sold. */
-export const forSale = (i: Item) => !i.mastery && inSeason(i);
+/** Seasonal items leave the shop with their season. Mastery finishes and factory items are never sold. */
+export const forSale = (i: Item) => !i.mastery && !i.works && inSeason(i);
 export const itemKey = (slot: Slot, id: string) => slot + ':' + id;
 export const ITEM: Record<string, Item> = Object.fromEntries(ITEMS.map((i) => [itemKey(i.slot, i.id), i]));
 

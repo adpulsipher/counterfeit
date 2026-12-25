@@ -37,6 +37,15 @@ function particles(id:string){
       });
     }
   }
+  if(id==='parcels'){
+    // A belt that runs all the way round, with parcels riding on it.
+    for(let i=0;i<30;i++){const a=i*tau/30;g.at(.79*sin(a),0,.79*cos(a),a).box(.15,.03,.15,0,-.1,0,i%2?'#26365a':'#31456f',{gloss:.5});}
+    g.at().tor(.875,.016,0,-.078,0,gold,{rx:PI/2,seg:48,...shine}).tor(.705,.016,0,-.078,0,gold,{rx:PI/2,seg:40,...shine});
+    for(let i=0;i<6;i++){
+      const a=i*tau/6,s=.105+i%3*.022,c=['#c99a5b','#d6412d','#2f9e8f'][i%3];
+      g.at(.79*sin(a),0,.79*cos(a),a+.2).box(s,s,s,0,-.07,0,c).box(s*.22,s*1.02,s*1.03,0,-.07,0,snow,{glow:.25});
+    }
+  }
   for(let i=0;i<24;i++){
     const a=2.4*i,r=.57+i%4*.065;
     g.at(r*sin(a),.039*i-.448,r*cos(a),a);
@@ -125,9 +134,10 @@ export class Flair {
     const a=this.aura;
     if(a){
       a.visible=!ghost;
-      const arc=this.id==='galaxy'||this.id==='dragon',glitch=this.id==='glitch',storm=this.id==='lightning';
+      const belt=this.id==='parcels',arc=this.id==='galaxy'||this.id==='dragon',glitch=this.id==='glitch',storm=this.id==='lightning';
       a.rotation.set(arc?.293*sin(2*t):.021,glitch?Math.floor(t*7)*.319:t*(storm?3.49:1.94),arc?.24:0);
-      a.position.y=(this.id==='swords'?.846:.661)+.108*sin(3*t)+(glitch?.139*sin(Math.floor(t*9)):0);
+      if(belt)a.rotation.set(0,t*.9,.07);
+      a.position.y=belt?.62+.02*sin(2*t):(this.id==='swords'?.846:.661)+.108*sin(3*t)+(glitch?.139*sin(Math.floor(t*9)):0);
       a.scale.y=storm?.62+.419*Math.abs(sin(t*10)):1;
     }
   }

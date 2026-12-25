@@ -8,9 +8,12 @@ import { toyMat } from '../render/materials';
 import { factory,workshop,week } from './community';
 import { floor,render } from './floor';
 import { choices,baseDesign,unpack,pack,parts,palette,secret,wings,type Design,type Part } from './design';
+import { openPlay,type Play } from './play';
 import './works.css';
 
 let active:((dt:number)=>void)|undefined;
+/** Your factory while it is on screen. */
+export let mine:Play|undefined;
 export function renderFactory(dt:number){if(!active)return false;active(dt);return true;}
 export function contribute(won:boolean){
   void factory.send(won?'win':'round').catch(()=>toast('Could not queue factory parts.'));
@@ -19,10 +22,11 @@ export function contribute(won:boolean){
 const btn=(text:string,onclick:()=>void,on=false)=>h('button',{class:on?'hot':'',onclick},text);
 const note=(text:string)=>h('p',null,text);
 const tag=(text:string)=>h('small',null,text);
-const tabs=['Factory','Workshop','Showroom'] as const;
+const tabs=['Mine','Workshop','Showroom','Factory'] as const;
 type Tab=typeof tabs[number];
+const names:Record<Tab,string>={Mine:'My factory',Workshop:'Workshop',Showroom:'Showroom',Factory:'Shared'};
 
-export function openFactory(app:App,initial:Tab='Factory'){
+export function openFactory(app:App,initial:Tab='Mine'){
   if(active)return;
   const e=app.engine,menu=document.querySelector<HTMLElement>('.menu')!;
   const root=h('section.works'),nav=h('nav'),view=h('div.workView'),panel=h('section.workPanel.scroll'),actions=h('div.workActions'),status=h('div.workStatus'),badge=h('div.workBadge');
@@ -33,7 +37,7 @@ export function openFactory(app:App,initial:Tab='Factory'){
   let factoryScene:ReturnType<typeof floor>|undefined,zone=0,inside=false,level=-1,stamp='',built='',poll=0,marker:HTMLElement|undefined;
   let stampButton:HTMLButtonElement|undefined;
   let hits=0,rest=0,down:undefined|number;
-  let toy:Toy|undefined;
+  let toy:Toy|undefined,play:Play|undefined;
   const studio=new T.Scene(),cam=new T.PerspectiveCamera(32,1,.1,75);
   studio.background=new T.Color('#242045');studio.environment=e.stage.scene.environment;studio.environmentIntensity=.66;
   const light=new T.DirectionalLight(0xfff2df,2.23);light.position.set(2,6,4);
@@ -65,15 +69,17 @@ export function openFactory(app:App,initial:Tab='Factory'){
     save();toast('Equipped '+unpack(code)!.title);close();
   }
   const keys=(ev:KeyboardEvent)=>{
-    if(ev.key==='Escape'){ev.preventDefault();close();return;}
+    if(ev.key==='Escape'){if(ev.type==='keydown'&&!document.querySelector('.veil:not(.out),.unboxing')){ev.preventDefault();close();}return;}
+    if(play){if(!(ev.target instanceof HTMLInputElement)){if(/^(Space|Arrow|Tab)/.test(ev.code)&&!document.querySelector('.veil:not(.out),.unboxing'))ev.preventDefault();play.key(ev.code,ev.type==='keydown');}return;}
     if(ev.target instanceof HTMLInputElement||tab!=='Factory')return;
     if(ev.type==='keydown')factoryScene?.keys.add(ev.code);else factoryScene?.keys.delete(ev.code);
   };
   function close(){
-    active=undefined;root.remove();factoryScene?.dispose();toy?.dispose();plinth.geometry.dispose();
-    window.removeEventListener('keydown',keys);window.removeEventListener('keyup',keys);
+    active=undefined;play?.dispose();mine=play=undefined;root.remove();document.body.classList.remove('inWorks');factoryScene?.dispose();toy?.dispose();plinth.geometry.dispose();
+    window.removeEventListener('keydown',keys);window.removeEventListener('keyup',keys);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',leave);
     menu.style.visibility='';app.menu();
   }
+  const blur=()=>{play?.blur();factoryScene?.keys.clear();},leave=()=>{if(play){profile.works.at=Date.now();save();}};
   function visit(i:number,enter=false){
     zone=i;inside=enter;factoryScene?.visit(i,enter);hits=0;marker=undefined;draw();
   }
@@ -93,11 +99,13 @@ export function openFactory(app:App,initial:Tab='Factory'){
   function switchTab(next:Tab){
     if(next==='Showroom'&&tab!=='Showroom')draft=d;
     if(tab==='Showroom'&&next!=='Showroom'&&draft){d=draft;draft=undefined;}
-    tab=next;
+    tab=next;root.classList.toggle('mine',tab==='Mine');
+    if(tab==='Mine'){factoryScene?.dispose();factoryScene=undefined;toy?.dispose();toy=undefined;mine=play??=openPlay(app,root);}
+    else{play?.dispose();mine=play=undefined;}
     if(tab==='Factory'&&!factoryScene)construct();
-    else if(tab!=='Factory'){factoryScene?.dispose();factoryScene=undefined;setToy();}
-    fill(nav,...tabs.map(n=>btn(n,()=>switchTab(n),tab===n)));
-    panel.scrollTop=0;draw();
+    else if(tab!=='Factory'&&tab!=='Mine'){factoryScene?.dispose();factoryScene=undefined;setToy();}
+    fill(nav,...tabs.map(n=>btn(names[n],()=>switchTab(n),tab===n)));
+    panel.scrollTop=0;if(tab!=='Mine')draw();
   }
   function draw(){
     const top=panel.scrollTop;
@@ -251,14 +259,15 @@ export function openFactory(app:App,initial:Tab='Factory'){
   view.onpointerup=view.onpointercancel=()=>{down=undefined};
   view.append(badge,actions);
   root.append(h('header',null,btn('‹ Back',close),nav,status),view,panel);
-  document.body.append(root);menu.style.visibility='hidden';
-  window.addEventListener('keydown',keys);window.addEventListener('keyup',keys);
+  document.body.append(root);document.body.classList.add('inWorks');menu.style.visibility='hidden';
+  window.addEventListener('keydown',keys);window.addEventListener('keyup',keys);window.addEventListener('blur',blur);window.addEventListener('pagehide',leave);
   switchTab(initial);
   active=dt=>{
     t+=dt;poll-=dt;
     const rect=view.getBoundingClientRect();
     let pos='';
-    if(factoryScene){
+    if(play)play.frame(dt);
+    else if(factoryScene){
       const step=factoryScene.frame(dt,rect);pos=step.pos;
       if(zone!==step.segment){zone=step.segment;inside=false;draw();}
       if(marker)marker.style.left=(50+48*Math.sin(t*3.62))+'%';

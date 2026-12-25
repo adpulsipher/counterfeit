@@ -24,7 +24,7 @@
 .unboxing h1{font-size:clamp(1.8rem,6vw,3.6rem);text-shadow:.045em .05em 0 #d43d2a,0 .1em .35em #05080fa0}
 .unboxing .prize{animation:rolePop .5s cubic-bezier(.17,.9,.27,1.38) both}
 .unboxing p{font-weight:700;color:var(--r)}
-body.cinema #ui>:not(.unboxing),body.cinema .veil{visibility:hidden!important}
+body.cinema #ui>:not(.unboxing),body.cinema .veil,body.cinema .works{visibility:hidden!important}
 .medal{flex:none!important;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;background:var(--plum3);color:#6d6243;box-shadow:inset 0 0 0 4px #ffffff14}
 .medal.won{color:#5c2b10;background:#f2b33a;box-shadow:inset 0 0 0 3px #f2b33a,inset 0 0 0 5px #a96f17}
 .journal .playerCard.c4{background:radial-gradient(circle at 20% 30%,#fff 0 1.5px,transparent 2px) 0 0/46px 46px,radial-gradient(circle,#ffe9a8 0 1px,transparent 2px) 20px 14px/62px 38px,#16233c}

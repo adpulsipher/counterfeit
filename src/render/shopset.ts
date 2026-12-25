@@ -32,7 +32,7 @@ const boxArt = () => cv(1024, 640, (c) => {
   }); paper(c, 1024, 640, 2600, r);
 });
 /** Old varnished floorboards running towards the camera. */
-const boards = () => cv(1024, 1024, (c) => {
+export const boards = () => cv(1024, 1024, (c) => {
   const r = rng(9), n = 8, W = 1024 / n;
   for (let i = 0; i < n; i++) { let y = -r() * 500; while (y < 1024) { const L = 420 + r() * 420, k = r(); c.fillStyle = `hsl(${18 + k * 8},${34 + r() * 8}%,${19 + r() * 7}%)`; c.fillRect(i * W, y, W - 3, L - 3);
     for (let j = 0; j < 26; j++) { const x = i * W + r() * (W - 6), a = r() * 0.2; c.strokeStyle = r() < 0.7 ? `rgba(24,10,6,${a})` : `rgba(230,160,100,${a * 0.5})`; c.lineWidth = 0.8 + r() * 2; c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + (r() - 0.5) * 12, y + L * 0.3, x + (r() - 0.5) * 12, y + L * 0.7, x, y + L - 3); c.stroke(); }
