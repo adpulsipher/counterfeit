@@ -155,14 +155,20 @@ export class World {
     return null;
   }
   platforms() { return (this.def.zone?.roofs||[]).map(([i,dx,dy,r])=>({x:this.def.zone!.centers[i][0]+dx,y:this.def.zone!.centers[i][1]+dy,r})); }
+  /** How high the solid floor is here. Things that are not alive stay on it. */
+  ground(x:number,y:number){
+    if(this.def.zone?.roofs.length)for(const {x:u,y:v,r:R} of this.platforms()){
+      const r=Math.max(Math.abs(x-u),Math.abs(y-v));
+      if(r<R)return .86*smooth((R-r)/(.37*R));
+    }
+    return 0;
+  }
+  /** How high a toy stands: the floor, plus low gravity in space and the swell on the water. */
   lift(x:number,y:number,t:number){
     const z=this.def.zone;
     if(!z)return 0;
     if(z.id==='space')return (.36+.31*Math.sin(t*2.23+x*.19))*smooth((Math.hypot(x,y)-7)/6);
-    if(z.roofs.length)for(const {x:u,y:v,r:R} of this.platforms()){
-      const r=Math.max(Math.abs(x-u),Math.abs(y-v));
-      if(r<R)return .86*smooth((R-r)/(.37*R));
-    }
+    const g=this.ground(x,y);if(g)return g;
     if(z.id==='water') return Math.max(0, .22*Math.sin(t*2.2+x*.45))*(1-smooth((Math.hypot(x,y)-3)/4));
     return 0;
   }

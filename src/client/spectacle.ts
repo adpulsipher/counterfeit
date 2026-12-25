@@ -90,6 +90,8 @@ export class Spectacle {
       });
     }
   }
+  /** Standing still in Prop Hunt, a hiding toy looks like a thing from the room. */
+  shaped(id:string,speed:number,ghost:boolean){const g=this.g;return g.inGame&&!ghost&&g.settings.mode==='prop'&&!g.fakes.includes(id)&&speed<.5;}
   actor(id:string,speed:number,ghost:boolean){
     const g=this.g,e=g.ents.get(id)!,m=g.settings.mode,t=e.toy,anim=this.dances.get(id);
     if(anim){
@@ -100,7 +102,7 @@ export class Spectacle {
     if(ghost||!g.inGame)return false;
     const fake=g.fakes.includes(id);
     if(m==='boss'&&fake)t.root.scale.multiplyScalar(2.45);
-    if(m==='prop'&&!fake&&speed<.1){
+    if(this.shaped(id,speed,ghost)){
       if(t.root.visible){
         const kinds=shapes(g.map),kind=kinds[(g.st?.arena?.shape?.[id]??0)%kinds.length];
         const prop=this.mesh('prop-'+id+kind,()=>{
@@ -108,7 +110,7 @@ export class Spectacle {
           MODELS[kind](geo);
           return new T.Mesh(geo.build(),toyMat());
         });
-        prop.position.copy(t.root.position);prop.scale.setScalar(.85);prop.rotation.y=Math.round(e.a/(Math.PI/4))*Math.PI/4;
+        prop.position.copy(t.root.position);prop.position.y+=.03;prop.scale.setScalar(.85);prop.rotation.y=Math.round(e.a/(Math.PI/4))*Math.PI/4;
       }
       t.root.visible=false;if(t.pal)t.pal.visible=false;return true;
     }
