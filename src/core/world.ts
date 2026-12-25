@@ -14,6 +14,8 @@ const CELL = 0.5, BUCKET = 4;
 export const HALL = 'the hall by ';
 /** The room a place name points at, with or without the hallway wording. */
 export const roomOf = (place: string) => (place.startsWith(HALL) ? place.slice(HALL.length) : place.startsWith('near ')?place.slice(5):place);
+/** The water park's lazy river and wave pool: where they run, how wide, and how fast the current is. */
+export const RIVER={at:21.25,half:1.65,pool:7,speed:1.81};
 export class World {
   walls: Wall[]; tallSegs: Seg[] = []; sight: Seg[];
   doorSegs: Record<string, Seg[]> = {};
@@ -155,6 +157,14 @@ export class World {
     return null;
   }
   platforms() { return (this.def.zone?.roofs||[]).map(([i,dx,dy,r])=>({x:this.def.zone!.centers[i][0]+dx,y:this.def.zone!.centers[i][1]+dy,r})); }
+  /** Water park: how far out the river's middle line runs at this angle, plus `off` to one side. */
+  static bank(a:number,off=0){ const q=Math.PI/4,f=Math.abs((a%q+q)%q-q/2); return (RIVER.at+off)/(.6*Math.cos(f)+.382); }
+  /** Water park: how far this spot is from the nearest edge of the river or the pool. Nothing, or less, is dry land. */
+  wet(x:number,y:number){
+    if(this.def.zone?.id!=='water')return 0;
+    const d=Math.hypot(x,y); if(d<9)return RIVER.pool-d;
+    return RIVER.half-Math.abs(d*RIVER.at/World.bank(Math.atan2(y,x))-RIVER.at);
+  }
   /** How high the solid floor is here. Things that are not alive stay on it. */
   ground(x:number,y:number){
     if(this.def.zone?.roofs.length)for(const {x:u,y:v,r:R} of this.platforms()){
@@ -238,8 +248,8 @@ export class World {
         if(id==='candy'&&dist(x,y,...centers[4])<5.4)vy+=1.97;
       }
       if(id==='water'){
-        if(d<7.9)vx+=2.59*Math.sin(t*2.2+x*.45);
-        else if(d>13){vx-=1.81*y/d;vy+=1.81*x/d;}
+        if(d<RIVER.pool+.3)vx+=2.59*Math.sin(t*2.2+x*.45);
+        else if(d>13){const k=RIVER.speed*smooth(this.wet(x,y)/.5);vx-=k*y/d;vy+=k*x/d;}
       }
       if(id==='dinosaur'&&d<8.2&&t%14>11){const p=3.08*Math.sin((t%14-11)*Math.PI/3)/Math.max(1,d);vx+=p*x;vy+=p*y;}
       if(id==='city'||id==='dinosaur'||id==='haunted'){

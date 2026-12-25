@@ -1,15 +1,16 @@
 import * as THREE from 'three';
-import { World } from '../core/world';
+import { World, RIVER } from '../core/world';
 import { rng } from '../core/geom';
 import { Geo, starShape } from './geo';
 import { MODELS } from './props';
+import { waterPark } from './water';
 
 const {PI,sin,cos}=Math, half=PI/2, both=[-1,1], gold='#ffbf41',dark='#2c2341',foam='#fff3cf', blue='#5deeff', pink='#ff546e', wood='#8d492d';
 const light={glow:.69,gloss:.74},flat={rx:half,seg:48}, glow={...flat,...light};
 type Mount=(g:Geo)=>THREE.Mesh;
 
 /** Geometry grouped by animation. All moving landmarks use the host's elapsed game time. */
-export function landmarks(world:World, mount:Mount) {
+export function landmarks(world:World, mount:Mount, add:(o:THREE.Object3D)=>void) {
   const z=world.def.zone!;
   const {id,shine,centers,pads,half:size}=z, hub=world.def.button, callbacks:((t:number)=>void)[]=[];
   const decor=new Geo(),rand=rng(7361);
@@ -53,8 +54,8 @@ export function landmarks(world:World, mount:Mount) {
     }
   });
   // A low stage ring frames the emergency button without obscuring players.
-  decor.at(hub.x,0,hub.y);circle(decor,2.095,shine);
-  for(let i=0;i<12;i++){
+  if(id!=='water'){decor.at(hub.x,0,hub.y);circle(decor,2.095,shine);}
+  for(let i=0;i<12&&id!=='water';i++){
     const a=i*PI/6;
     decor.at(hub.x+2.443*sin(a),.071,hub.y+2.443*cos(a),a).box(.187,.029,i%3?.281:.597,0,0,0,shine,light);
   }
@@ -155,9 +156,16 @@ export function landmarks(world:World, mount:Mount) {
     }
   }
   if(id==='water'){
-    const wave=pool(0,0,6.687,blue);
-    callbacks.push(t=>{wave.rotation.z=.006*sin(t*2.2);wave.position.y=.13+.04*cos(t*2.2);});
-    for(const s of both)decor.at(5.2*s,.21,3.66).tor(.756,.214,0,0,0,pink,flat);
+    callbacks.push(waterPark(add));
+    // Tiled kerbs hold the water in. They stop short of the slide rings.
+    const kerb=(a:number,r:number,len:number,i:number)=>{
+      const x=r*cos(a),y=r*sin(a);
+      if(!pads.some(p=>Math.hypot(p.x-x,p.y-y)<1.3))decor.at(x,0,y,-a).box(.24,.17,len,0,0,0,i%2?foam:'#3f9fc4',{gloss:.8,bevel:.03});
+    };
+    for(let i=0;i<48;i++)kerb(i*PI/24,RIVER.pool+.08,.9,i);
+    for(const s of both)for(let i=0;i<144;i++){const a=(i+.5)*PI/72;kerb(a,World.bank(a,s*(RIVER.half+.08)),(21.7+s*1.7)*PI/72-.02,i);}
+    for(const q of world.circs)if(world.wet(q.x,q.y)>0&&Math.hypot(q.x,q.y)>9)decor.at(q.x,.125,q.y).tor(q.r+.1,.035,0,0,0,foam,{...flat,glow:.12});
+    both.forEach(s=>{const ring=place(new Geo().tor(.756,.214,0,0,0,pink,flat),4.6*s,3.2);callbacks.push(t=>{ring.position.y=.24+.12*sin(t*2.2+4.6*s*.45);ring.rotation.z=.07*sin(t*2.2+s);});});
   }
   if(id==='west')for(const s of both)for(const e of both){ // saloon doors at both ends of main street
     const g=new Geo();

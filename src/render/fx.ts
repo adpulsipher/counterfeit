@@ -60,6 +60,11 @@ export class Fx {
     }
     void hex;
   }
+  /** A foot coming down in water: a ring spreading on the surface and a few drops. */
+  splash(x: number, y: number, z: number, big = 1) {
+    const R = Math.random; this.add('bubble', x, y + 0.02, z, '#e6fbff', { flat: true, max: 0.7, s: 0.3 * big, grow: 1.5 * big });
+    for (let i = 0; i < 4 * big; i++) { const a = R() * 6.28, v = 0.5 + R() * 0.9; this.add('puff', x, y + 0.05, z, '#d8f6ff', { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 1.3 + R() * 1.1, g: 7, max: 0.45, s: 0.09 + R() * 0.07 }); }
+  }
   trail(kind: string, x: number, z: number, a: number, hex: string, n: number) {
     const R = Math.random, bx = x - Math.cos(a) * 0.35, bz = z - Math.sin(a) * 0.35, side = n % 2 ? 1 : -1;
     switch (kind) {

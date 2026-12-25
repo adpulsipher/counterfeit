@@ -51,6 +51,8 @@ export const sfx = {
   /** A machine set down on the factory floor. */
   land: (big: boolean) => { tone(84, 0.12, 0.3, 0.6, 'sine', 40); hit('wood', 150, 0.4, 0.12); hit('tin', 420, 0.12, 0.14, 1.2); clatter(6, 0.2, 0.4, 0.06, 'tin', 900, 2200); (big ? [65, 69, 72, 77, 81, 84] : [72, 77, 84]).forEach((m, i) => pluck(N(m), 0.24 + i * 0.075, 0.17)); },
   tap: () => hit('wood', 760, 0.13), hover: () => hit('plastic', 1500, 0.03), back: () => hit('wood', 480, 0.13),
+  /** A foot in shallow water. */
+  wade: (k = 1) => { foot ^= 1; noise(0, 0.11, 0.075 * k, rnd(900, 1300), 0.8); noise(0.05, 0.09, 0.04 * k, rnd(2100, 2900), 1.1); tone(foot ? 330 : 285, 0.02, 0.07, 0.025 * k, 'sine', 520); },
   step: (k = 1) => { foot ^= 1; hit('wood', foot ? 205 : 178, 0.055 * k, 0, 0.7); noise(0, 0.045, 0.06 * k, rnd(420, 640), 1.4); },
   wind: () => { for (let i = 0; i < 4; i++) { noise(i * 0.05, 0.016, 0.16, rnd(2300, 3000), 4); hit('tin', 1500 + i * 60, 0.018, i * 0.05, 0.3); } }, click: () => hit('plastic', 1150, 0.13), knock: () => { hit('wood', 215, 0.3); tone(105, 0, 0.11, 0.2, 'sine', 62); },
   good: () => run([77, 84], 0.09, 0.16), bad: () => { hit('wood', 190, 0.24); hit('wood', 150, 0.24, 0.11); }, coin: () => { hit('tin', 2100, 0.07); hit('tin', 2660, 0.08, 0.075); },

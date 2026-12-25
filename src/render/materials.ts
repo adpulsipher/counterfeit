@@ -9,7 +9,7 @@ export const U = {
   uEye: { value: new THREE.Vector4(0, 0, 9, 0) }, uDark: { value: new THREE.Color('#13233a') },
   uMoon: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uMoonK: { value: 0 }, uTime: { value: 0 },
 };
-const FRAG_HEAD = `
+export const FRAG_HEAD = `
 varying vec3 vWP; varying vec2 vMat;
 uniform sampler2D uLight, uMask; uniform vec4 uLightR, uMaskR, uEye, uMoon[3]; uniform float uLightK, uSee, uMoonK, uTime; uniform vec3 uDark;
 float seen() {
