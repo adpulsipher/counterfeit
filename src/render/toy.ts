@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { Geo, heartShape, starShape, gearShape } from './geo';
 import { patch, toyMat, matQuality, cv, shade } from './materials';
 import { COLORS, type Cosmetics } from '../data/items';
-import { KITS, BONES, kitGeo, furGeo, finish, bodyMat, type Kit, type BoneName, type EyeLook } from './toykit';
+import { KITS, BONES, kitGeo, furGeo, finish, bodyMat, sharp, wait, forget, type Kit, type BoneName, type EyeLook } from './toykit';
 
 const S = (n: number) => Math.sin(n), PI = Math.PI;
 // ---------- hats, keys and pals (origin = top of the head / key hub / ground) ----------
@@ -162,13 +162,13 @@ export class Toy {
   private legend?: (time: number, walk: number, speed: number, wave: number) => void;
   private blinkAt = 1 + Math.random() * 3; private walk = Math.random() * 6; private spin = 0; private dead = false; private look = [0, 0, 0, 0]; private lookAt = 0; private wk = 0; private sway = 0; private lastA = NaN; private waving = 0;
   constructor(cos: Cosmetics, public flat = false, broken = false, lod = flat || matQuality() > 1 ? 0 : 1) {
-    this.cos = cos; const k = (this.kit = KITS[cos.toy] || KITS.captain), face = FACES[cos.face] || {}, hex = COLORS[cos.color].hex, hat = hatGeo(cos.hat, hex), G = kitGeo(k, lod), fin = finish(cos.finish, cos.color), eye = { iris: k.eyes[0].iris, ...face.eye }, tm = toyMat(flat);
+    this.cos = cos; const k = (this.kit = KITS[cos.toy] || KITS.captain); if (!lod && !sharp(k.id)) { lod = 1; if (cos.toy !== 'robot' || !cos.build) wait(this); } this.shells = flat ? 14 : matQuality() > 1 ? 8 : 4; const face = FACES[cos.face] || {}, hex = COLORS[cos.color].hex, hat = hatGeo(cos.hat, hex), G = kitGeo(k, lod), fin = finish(cos.finish, cos.color), eye = { iris: k.eyes[0].iris, ...face.eye }, tm = toyMat(flat);
     this.inner.scale.setScalar(k.scale); const B = this.b, J = k.joints, inv: THREE.Matrix4[] = [], rest: Partial<Record<BoneName, THREE.Vector3>> = {}, hang = (n: BoneName, par: THREE.Object3D, pj: number[]) => { const q = (B[n] = new THREE.Bone()), j = J[n]; q.position.set(j[0] - pj[0], j[1] - pj[1], j[2] - pj[2]); par.add(q); rest[n] = new THREE.Vector3(...j); };
     hang('body', this.inner, [0, 0, 0]); hang('head', B.body, J.body); for (const s of ['L', 'R'] as const) { hang(`arm${s}`, B.body, J.body); hang(`fore${s}`, B[`arm${s}`], J[`arm${s}`]); hang(`leg${s}`, this.inner, [0, 0, 0]); hang(`shin${s}`, B[`leg${s}`], J[`leg${s}`]); } hang('tail', k.tailOf === 'head' ? B.head : B.body, k.tailOf === 'head' ? J.head : J.body);
     const eyeInv = {} as Record<string, THREE.Matrix4>; for (const e of k.eyes) { const o = new THREE.Object3D(); o.position.set(e.p[0] - J.head[0], e.p[1] - J.head[1], e.p[2] - J.head[2]); o.rotation.y = e.turn; o.scale.z = e.flat; B.head.add(o); const m = new THREE.Matrix4().compose(new THREE.Vector3(...e.p), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, e.turn, 0)), new THREE.Vector3(1, 1, e.flat)).invert(); for (const n of [`eye${e.s}`, `lid${e.s}`] as BoneName[]) { B[n] = new THREE.Bone(); B[n].rotation.order = n[0] === 'l' ? 'ZXY' : 'YXZ'; o.add(B[n]); eyeInv[n] = m; } }
     for (const n of BONES) { if (!B[n]) { B[n] = new THREE.Bone(); B.body.add(B[n]); } inv.push(eyeInv[n] || new THREE.Matrix4().makeTranslation(...((rest[n] || new THREE.Vector3()).clone().negate().toArray() as [number, number, number]))); }
     this.skel = new THREE.Skeleton(BONES.map((n) => B[n]), inv); const skin = (g: THREE.BufferGeometry, m: THREE.Material) => { const q = new THREE.SkinnedMesh(g, m); q.bind(this.skel, new THREE.Matrix4()); q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.6); this.inner.add(q); return q; };
-    const bm = weather(bodyMat(fin, eye, { flat, broken }),cos.scars,J.head[1]); this.mats.push(bm); this.body = skin(hat ? G.bare : G.full, bm); const fg = matQuality() || flat ? furGeo(k, lod, flat ? 14 : matQuality() > 1 ? 8 : 4) : null; if (fg) { const m = weather(bodyMat(fin, eye, { flat, broken, fur: true }),cos.scars,J.head[1]); this.mats.push(m); this.fur = skin(fg, m); }
+    const bm = weather(bodyMat(fin, eye, { flat, broken }),cos.scars,J.head[1]); this.mats.push(bm); this.body = skin(hat ? G.bare : G.full, bm); const fg = matQuality() || flat ? furGeo(k, lod, this.shells) : null; if (fg) { const m = weather(bodyMat(fin, eye, { flat, broken, fur: true }),cos.scars,J.head[1]); this.mats.push(m); this.fur = skin(fg, m); }
     const put = (g: THREE.BufferGeometry, m: THREE.Material, par: BoneName) => { const q = new THREE.Mesh(g, m); B[par].add(q); this.extra.push(q); return q; }, onHead = (g: THREE.BufferGeometry, m: THREE.Material) => { const q = put(g, m, 'head'); q.position.set(-J.head[0], -J.head[1], -J.head[2]); return q; };
     this.design=cos.toy==='robot'?unpack(cos.build):undefined;
     if(this.design){
@@ -187,6 +187,9 @@ export class Toy {
     this.flair=new Flair(this.root,flat,broken?'none':cos.aura,this.pal);
     this.flair.pivot.add(this.inner); this.pose(0, 0);this.flair.tick(0,this.phase,0,false);
   }
+  private shells = 4;
+  /** Its close-up model has arrived: change into it without anything else moving. */
+  closer() { const G = kitGeo(this.kit, 0); this.body.geometry = this.hat ? G.bare : G.full; if (this.pre) this.pre.geometry = this.body.geometry; if (this.fur) this.fur.geometry = furGeo(this.kit, 0, this.shells) || this.fur.geometry; }
   setGhost(on: boolean) {
     if (on === this.ghost) return; this.ghost = on; const fin = finish(this.cos.finish, this.cos.color), eye = { iris: this.kit.eyes[0].iris, ...FACES[this.cos.face]?.eye }; const old = this.body.material as THREE.Material; this.body.material = weather(bodyMat(fin, eye, { flat: this.flat, ghost: on ? 'y' : undefined }),this.cos.scars,this.kit.joints.head[1]); this.mats = this.mats.filter((m) => m !== old); old.dispose(); this.mats.push(this.body.material);
     if (on && !this.pre) { preM ||= new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 }); this.pre = new THREE.SkinnedMesh(this.body.geometry, preM); this.pre.bind(this.skel, new THREE.Matrix4()); this.pre.boundingSphere = this.body.boundingSphere; this.pre.renderOrder = 2; this.inner.add(this.pre); }
@@ -263,7 +266,7 @@ export class Toy {
   setFace(dead: boolean) { this.dead = dead; if (dead && !this.crosses) { const q = new THREE.Mesh(crossGeo(this.kit), toyMat(this.flat)), h = this.kit.joints.head; q.position.set(-h[0], -h[1], -h[2]); this.b.head.add(q); this.crosses = q; } if (this.crosses) this.crosses.visible = dead; this.pose(0, 0); }
   /** Limp limbs and a head that has come off, for a toy lying on its back. */
   fallApart() { this.setFace(true); this.key.visible = false; const B = this.b, J = this.kit.joints.head; if (this.blob) this.blob.visible = false; B.head.position.set(0.55, J[1] + 0.42, 0.08 - J[2]); B.head.rotation.set(0.32, 0.25, -0.6); B.armL.rotation.set(0.1, 0, 1.0); B.foreL.rotation.set(-0.5, 0, 0.3); B.armR.rotation.set(0.15, 0, -0.55); B.foreR.rotation.set(-0.2, 0, -0.5); B.legL.rotation.set(-0.35, 0, 0.22); B.shinL.rotation.x = 0.5; B.legR.rotation.set(-0.08, 0, -0.16); B.tail.rotation.set(0, 0, 0); return this; }
-  dispose() { this.flair.dispose(); this.root.removeFromParent(); this.pal?.removeFromParent(); this.pal?.geometry.dispose(); this.hat?.geometry.dispose(); for (const m of this.extra) if (m === this.key || m.userData.legend) m.geometry.dispose(); for (const m of this.mats) m.dispose(); this.skel.dispose(); }
+  dispose() { forget(this); this.flair.dispose(); this.root.removeFromParent(); this.pal?.removeFromParent(); this.pal?.geometry.dispose(); this.hat?.geometry.dispose(); for (const m of this.extra) if (m === this.key || m.userData.legend) m.geometry.dispose(); for (const m of this.mats) m.dispose(); this.skel.dispose(); }
 }
 /** A broken toy: on its back, head rolled off, spring showing, key gone. Call userData.dispose() when it goes. */
 export function brokenToy(cos: Cosmetics, flat = false): THREE.Group {

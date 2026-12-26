@@ -1,4 +1,4 @@
-import { ICE } from './session';
+import { ICE } from './session'; import { wake } from '../audio/sfx';
 /** Direct audio links between players. Loudness is worked out locally from distance and walls. */
 const plain = (d: RTCSessionDescription) => ({ type: d.type, sdp: d.sdp }); // the online link cannot carry browser objects
 export class Voice {
@@ -6,9 +6,11 @@ export class Voice {
   on = false; muted = false; vol = 1; mutedBy = new Set<string>(); constructor(private me: () => string, private sig: (to: string, d: any) => void, private online: () => boolean) {}
   static supported() { return !!(window.isSecureContext && navigator.mediaDevices && window.RTCPeerConnection); }
   async start() {
-    if (this.on) return; this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); this.ctx = new AudioContext(); await this.ctx.resume(); this.myAn = this.ctx.createAnalyser(); this.myAn.fftSize = 256; this.ctx.createMediaStreamSource(this.mic).connect(this.myAn); this.on = true; this.setMuted(this.muted);
+    if (this.on) return; this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); this.ctx = new AudioContext(); wake(this.ctx); this.myAn = this.ctx.createAnalyser(); this.myAn.fftSize = 256; this.ctx.createMediaStreamSource(this.mic).connect(this.myAn); this.on = true; this.setMuted(this.muted);
   }
   stop() { this.on = false; for (const id of [...this.pcs.keys()]) this.drop(id); this.mic?.getTracks().forEach((t) => t.stop()); this.mic = null; this.ctx?.close(); this.ctx = null; }
+  /** Phones pause sound when you leave the page. */
+  revive() { if (!this.on) return; wake(this.ctx); for (const o of this.pcs.values()) if (o.el.srcObject && o.el.paused) o.el.play().catch(() => {}); }
   setMuted(m: boolean) { this.muted = m; this.mic?.getAudioTracks().forEach((t) => (t.enabled = !m)); }
   /** Keep links to exactly these players who also have voice switched on. */
   peers(ids: string[]) { if (!this.on) return; for (const id of this.pcs.keys()) if (!ids.includes(id)) this.drop(id); for (const id of ids) if (id !== this.me() && !this.pcs.has(id)) this.sig(id, { v: 'hi' }); }

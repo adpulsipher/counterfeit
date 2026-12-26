@@ -2,23 +2,44 @@
 import * as THREE from 'three';
 import { patch, cv, shade } from './materials';
 import { COLORS } from '../data/items';
-import url from '../assets/toys.bin?url';
+import all from '../assets/toys/all.bin?url'; import { unpackMesh } from './toycodec';
+/** Each toy up close, in a file of its own. They are fetched when something first shows that toy large. */
+const CLOSE: Record<string, string> = Object.fromEntries(Object.entries(import.meta.glob<string>(['../assets/toys/*.bin', '!../assets/toys/all.bin'], { query: '?url', import: 'default', eager: true })).map(([k, u]) => [k.slice(k.lastIndexOf('/') + 1, -4), u]));
 export type V3 = [number, number, number];
 export interface EyeDef { s: 'L' | 'R'; p: V3; r: number; turn: number; flat: number; look: [number, number]; up: number; low: number; tilt: number; iris: string; size: number }
-interface Lod { n: number; pos: number; nor: number; col: number; mat: number; skin: number; idx: number; sec: [number, number, number, number] }
+interface Lod { n: number; tris: number; refs: number; at: number; sec: [number, number, number, number] }
 export interface Kit { id: string; joints: Record<string, V3>; eyes: EyeDef[]; tailOf?: string; scale: number; hat: number[]; key: number[]; mouth: number[]; nose: number[]; brow: number[]; top: number; drape: { n: number; w: number; h: number; c: V3; p: number[] }; lods: Lod[]; geo: Record<string, { bare: THREE.BufferGeometry; full: THREE.BufferGeometry; fur: THREE.InstancedBufferGeometry | null }> }
 /** Must match tools/bake/rig.ts. */
 export const BONES = ['body', 'head', 'armL', 'foreL', 'armR', 'foreR', 'legL', 'shinL', 'legR', 'shinR', 'eyeL', 'eyeR', 'lidL', 'lidR', 'tail'] as const; export type BoneName = (typeof BONES)[number];
-export const KITS: Record<string, Kit> = {}; let bin: ArrayBuffer;
-export async function loadToys(): Promise<void> {
-  if (bin) return; const r = await fetch(url); if (!r.ok) throw new Error('The toys could not be loaded.'); const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); bin = b.slice(4 + n); for (const id in head) KITS[id] = { id, geo: {}, ...head[id] };
+export const KITS: Record<string, Kit> = {}; let bin: Uint8Array | null = null;
+/** Loads every toy at the size it is drawn in a game. on hears how far along it is, from 0 to 1. */
+export async function loadToys(on: (k: number) => void = () => {}): Promise<void> {
+  if (bin) return; const r = await fetch(all); if (!r.ok) throw new Error('The toys could not be loaded.'); const b = await bytes(r, on), n = new DataView(b.buffer, b.byteOffset).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + n))); bin = b.subarray(8 + n); for (const id in head) KITS[id] = { id, geo: {}, ...head[id] };
 }
+async function bytes(r: Response, on: (k: number) => void): Promise<Uint8Array> {
+  if (!r.body?.getReader) return new Uint8Array(await r.arrayBuffer()); const get = r.body.getReader(), parts: Uint8Array[] = []; let n = 0, size = 0;
+  for (;;) { const { done, value } = await get.read(); if (done) break; parts.push(value); n += value.length; if (!size && parts[0].length >= 8) size = new DataView(parts[0].buffer, parts[0].byteOffset).getUint32(4, true); if (size) on(Math.min(1, n / size)); }
+  const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out;
+}
+const near: Record<string, Uint8Array | true> = {}, asked = new Map<string, Promise<void>>(), waiting = new Set<{ kit: Kit; closer(): void }>();
+/** Whether this toy can already be drawn up close. */
+export const sharp = (id: string) => !!near[id] || !CLOSE[id];
+/** Fetches one toy's close-up model. If that fails, the plainer one stays, and the next look tries again. */
+export function sharpen(id: string): Promise<void> {
+  if (sharp(id)) return Promise.resolve(); let p = asked.get(id); if (p) return p;
+  p = fetch(CLOSE[id]).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((b) => { near[id] = new Uint8Array(b); for (const t of [...waiting]) if (t.kit.id === id) { waiting.delete(t); t.closer(); } }).catch(() => { asked.delete(id); }); asked.set(id, p); return p;
+}
+/** Calls closer() on a toy once its close-up model is here. */
+export function wait(t: { kit: Kit; closer(): void }) { waiting.add(t); void sharpen(t.kit.id); }
+export const forget = (t: { kit: Kit; closer(): void }) => { waiting.delete(t); };
+/** Every close-up not fetched yet, for filling the offline copy while nothing else is happening. */
+export const closeUps = () => Object.entries(CLOSE).filter(([id]) => !near[id]).map(([, u]) => u);
 export const FUR_SHELLS = 14;
 export function kitGeo(k: Kit, lod: number) {
-  const key = String(lod); if (k.geo[key]) return k.geo[key]; const L = k.lods[lod], n = L.n, at = <T extends THREE.TypedArray>(T: any, o: number, c: number): T => new T(bin, o, c), P = at<Int16Array>(Int16Array, L.pos, n * 3), N = at<Int8Array>(Int8Array, L.nor, n * 3), C = at<Uint8Array>(Uint8Array, L.col, n * 3), M = at<Uint8Array>(Uint8Array, L.mat, n * 4), S = at<Uint8Array>(Uint8Array, L.skin, n * 3), pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), col = new Uint8Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
+  const key = String(lod); if (k.geo[key]) return k.geo[key]; const L = k.lods[lod], n = L.n, { pos: P, nor: N, col: C, mat: M, skin: S, idx: I } = unpackMesh(lod ? bin!.subarray(L.at) : near[k.id] as Uint8Array, n, L.tris, L.refs), pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), col = new Uint8Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { pos[i * 3 + j] = P[i * 3 + j] / 10000; nor[i * 4 + j] = N[i * 3 + j]; col[i * 4 + j] = C[i * 3 + j]; } si[i * 4] = S[i * 3]; si[i * 4 + 1] = S[i * 3 + 1]; sw[i * 4 + 1] = S[i * 3 + 2]; sw[i * 4] = 255 - S[i * 3 + 2]; }
-  const attrs: Record<string, THREE.BufferAttribute> = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 4, true), aCol: new THREE.BufferAttribute(col, 4, true), aMt: new THREE.BufferAttribute(M.slice(), 4), skinIndex: new THREE.BufferAttribute(si, 4), skinWeight: new THREE.BufferAttribute(sw, 4, true) }, [a, b, c, e] = L.sec, I = at<Uint16Array>(Uint16Array, L.idx, a + b + c + e), sph = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2);
-  const make = (g: THREE.BufferGeometry, ix: Uint16Array) => { for (const q in attrs) g.setAttribute(q, attrs[q]); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = sph; return g; }; let fur: THREE.InstancedBufferGeometry | null = null;
+  const attrs: Record<string, THREE.BufferAttribute> = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 4, true), aCol: new THREE.BufferAttribute(col, 4, true), aMt: new THREE.BufferAttribute(M, 4), skinIndex: new THREE.BufferAttribute(si, 4), skinWeight: new THREE.BufferAttribute(sw, 4, true) }, [a, b, c] = L.sec, sph = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2);
+  const make = (g: THREE.BufferGeometry, ix: Uint16Array) => { for (const q in attrs) g.setAttribute(q, attrs[q]); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = sph; return g; }; let fur: THREE.InstancedBufferGeometry | null = null; if (!lod) near[k.id] = true; // unpacked, so the download can go
   if (c) { fur = make(new THREE.InstancedBufferGeometry(), I.slice(a + b, a + b + c)) as THREE.InstancedBufferGeometry; }
   return (k.geo[key] = { bare: make(new THREE.BufferGeometry(), I.slice(0, a)), full: make(new THREE.BufferGeometry(), I.slice(0, a + b)), fur });
 }

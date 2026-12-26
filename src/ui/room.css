@@ -1,4 +1,4 @@
-#ui:has(.toyBedroom) .menu{display:none}
+.visiting .menu{display:none}
 #ui>.toyBedroom{position:absolute;inset:0;pointer-events:auto;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:calc(12px + var(--st)) calc(14px + var(--sr)) calc(16px + var(--sb)) calc(14px + var(--sl))}
 .roomHead,.roomFoot,.roomDock{display:flex;align-items:center;gap:8px;pointer-events:none}
 .roomHead{justify-content:space-between;width:100%}
@@ -15,7 +15,7 @@
 .shelfList img{width:96px;height:96px;margin:auto;object-fit:contain}
 .shelfTabs button[aria-pressed=true],.shelfList button[aria-pressed=true],.journalBar button[aria-pressed=true],.decoration button[aria-pressed=true]{box-shadow:none;background:var(--ink);color:#f6ead0}
 .shelfTabs,.decoration>div>div{display:flex;gap:5px;margin:8px 0 14px}
-.veil:has(.roomEdit){justify-items:end;background:#0b14241f}
+.veil.for-roomEdit{justify-items:end;background:#0b14241f}
 .roomEdit.sheet{width:min(410px,96vw)}
 .journal{display:grid;gap:12px}
 .journal .playerCard{display:grid;grid-template-columns:16% 1fr auto;gap:12px;align-items:center;--milk:#f6ead0;--dim:#dfe5ef;color:#f6ead0;border-radius:4px;background:var(--card,#1f5f86);box-shadow:inset 0 0 0 5px var(--card,#1f5f86),inset 0 0 0 6.5px #f6ead0b0;padding:18px}
@@ -51,7 +51,7 @@
 .journal .playerCard{gap:6px;padding:8px;grid-template-columns:18% 1fr auto}
 .journalBar,.questRow,.playerCard{font-size:.81rem}
 .journalBar button:not(.btn),.decoration button{padding:8px 3px;font-size:.79rem}
-.veil:has(.roomEdit){align-items:end}
+.veil.for-roomEdit{align-items:end}
 .roomEdit.sheet{max-height:55dvh}
 }
 @media(max-height:530px){.roomDock{display:flex;width:auto}.roomFoot p{display:none}.roomDock .btn,.roomHead .btn{padding:6px 10px}.roomPlate small{display:none}.roomDock{padding:4px 8px 8px}}

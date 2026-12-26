@@ -5,7 +5,7 @@ import type { World } from '../core/world';
 import { visibility } from '../core/geom';
 import { MapView } from './mapview';
 import { Fx } from './fx';
-import { Lens } from './lens';
+import { Lens } from './lens'; import { Pace } from './pace';
 import { Geo } from './geo';
 import { ShopSet } from './shopset';
 import { U, toyMat, texMat, cv, setMatQuality } from './materials';
@@ -19,24 +19,32 @@ const MR = 17; // half-size of the sight mask in world units
 /** Owns the canvas: the game world, the menu stage, camera feeds and item thumbnails. */
 export class Engine {
   r: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(40, 1, 0.08, 260); map: MapView | null = null; fx = new Fx(); stage: Stage; lens: Lens;
-  private sun = new THREE.DirectionalLight('#fff', 1.75); private hemi = new THREE.HemisphereLight('#c9d6f2', '#4c4238', 0.95); private env: THREE.Texture; quality: number; private pr = 1;
+  private sun = new THREE.DirectionalLight('#fff', 1.75); private hemi = new THREE.HemisphereLight('#c9d6f2', '#4c4238', 0.95); private env: THREE.Texture; quality: number; private tempo!: Pace; private full = 0; /** Called when the graphics card lets go of the page (true) and when it comes back (false). Phones do this when you switch apps. */ onLost: (gone: boolean) => void = () => {};
   private mask = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false }); private maskScene = new THREE.Scene(); private maskCam = new THREE.Camera(); private fan = new THREE.BufferGeometry(); private fanPos = new Float32Array(9 * FAN); private fanM: THREE.ShaderMaterial;
-  w = 1; h = 1; shake = 0; private topPos = new THREE.Vector3(); snap = true; private lastTop: boolean | null = null; private frames: number[] = [];
+  w = 1; h = 1; shake = 0; private topPos = new THREE.Vector3(); snap = true; private lastTop: boolean | null = null;
   constructor(public canvas: HTMLCanvasElement, quality: number) {
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.r.debug.checkShaderErrors = import.meta.env.DEV; this.r.outputColorSpace = THREE.SRGBColorSpace; this.r.toneMapping = THREE.NeutralToneMapping; this.r.toneMappingExposure = 1.0;
-    this.lens = new Lens(this.r, quality); this.quality = quality; setMatQuality(quality); this.r.shadowMap.enabled = quality > 0; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.shadowMap.autoUpdate = false;
-    const pm = new THREE.PMREMGenerator(this.r); this.env = pm.fromScene(new RoomEnvironment(), 0.05).texture; pm.dispose(); this.scene.environment = this.env; this.scene.environmentIntensity = 0.42;
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: quality === 0, powerPreference: 'high-performance' }); // above Low the lens smooths the edges itself, so the screen need not do it again
+    this.r.debug.checkShaderErrors = import.meta.env.DEV; this.r.outputColorSpace = THREE.SRGBColorSpace; this.r.toneMapping = THREE.NeutralToneMapping; this.r.toneMappingExposure = 1.0;
+    this.lens = new Lens(this.r, quality); this.full = this.lens.level; this.quality = quality; setMatQuality(quality); this.r.shadowMap.enabled = quality > 0; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.shadowMap.autoUpdate = false;
+    this.env = this.lamps(); canvas.addEventListener('webglcontextlost', () => this.onLost(true)); canvas.addEventListener('webglcontextrestored', () => this.regain()); this.scene.environment = this.env; this.scene.environmentIntensity = 0.42;
     this.sun.castShadow = quality > 0; this.sun.shadow.mapSize.set(quality > 1 ? 4096 : 2048, quality > 1 ? 4096 : 2048); this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.05; this.scene.add(this.sun, this.sun.target, this.hemi, this.fx.mesh);
     this.fanM = new THREE.ShaderMaterial({ depthTest: false, side: THREE.DoubleSide, uniforms: { eye: { value: new THREE.Vector4() }, moon: U.uMoon, k: U.uMoonK }, vertexShader: 'uniform vec4 eye; varying vec2 p; void main(){ p = position.xy; gl_Position = vec4((position.xy - eye.xy) / eye.w, 0., 1.); }', fragmentShader: 'uniform vec4 eye, moon[3]; uniform float k; varying vec2 p; void main(){ float d = distance(p, eye.xy); float v = 1. - smoothstep(eye.z * .72, eye.z, d); float m = 0.; for (int i = 0; i < 3; i++) m = max(m, 1. - smoothstep(moon[i].z * .75, moon[i].z, distance(p, moon[i].xy))); v = max(v, m * k * (1. - smoothstep(13., 15., d))); gl_FragColor = vec4(v, v, v, 1.); }' });
     this.fan.setAttribute('position', new THREE.BufferAttribute(this.fanPos, 3).setUsage(THREE.DynamicDrawUsage)); const m = new THREE.Mesh(this.fan, this.fanM); m.frustumCulled = false; this.maskScene.add(m);
     this.stage = new Stage(this); this.resize();
   }
-  resize() { const w = innerWidth, h = innerHeight; this.w = w; this.h = h; this.pr = Math.min(devicePixelRatio || 1, [1, 1.5, 2][this.quality]); this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false); }
+  private lamps() { const pm = new THREE.PMREMGenerator(this.r), t = pm.fromScene(new RoomEnvironment(), 0.05).texture; pm.dispose(); return t; }
+  /** The card forgot everything. Three.js sends the models and pictures again by itself, but what was drawn here has to be drawn again. */
+  private regain() { const all = this.r.properties as { get(o: object): any }; Object.assign(all.get(this.env), all.get(this.lamps())); this.r.shadowMap.needsUpdate = true; this.onLost(false); }
+  resize() {
+    const w = innerWidth, h = innerHeight, max = Math.min(devicePixelRatio || 1, [1, 1.5, 2][this.quality]); if (!w || !h) return; this.w = w; this.h = h;
+    if (!this.tempo) { let k = 1; try { k = +(localStorage.getItem('cf_pace') || 1) || 1; } catch { /* starts sharp */ } this.tempo = new Pace(Math.max(Math.min(0.6, max), Math.min(max * k, Math.sqrt(4.6e6 / (w * h)))), max, Math.min(0.6, max)); } // a huge screen starts a little soft and sharpens if the card copes
+    else { this.tempo.max = max; this.tempo.at = Math.min(this.tempo.at, max); } this.r.setPixelRatio(this.tempo.at); this.r.setSize(w, h, false);
+  }
   /** Lowers resolution a little when the device cannot keep up, and raises it again when it can. */
   private adapt(dt: number) {
-    if (document.hidden || dt > 0.3) return; this.frames.push(dt); if (this.frames.length < 90) return; const a = this.frames.reduce((x, y) => x + y) / this.frames.length; this.frames = [];
-    const max = Math.min(devicePixelRatio || 1, [1, 1.5, 2][this.quality]), old = this.pr; if (a > 1 / 42) { if (this.lens.level > 1 && this.pr < max * 0.8) this.lens.level = 1; else if (this.lens.level && this.pr <= 0.62) { this.lens.free(); this.lens.level = 0; } this.pr = Math.max(0.6, this.pr * 0.85); } else if (a < 1 / 57 && this.pr < max) this.pr = Math.min(max, this.pr * 1.08);
-    if (Math.abs(old - this.pr) > 0.01) { this.r.setPixelRatio(this.pr); this.r.setSize(this.w, this.h, false); }
+    if (document.hidden) return; const p = this.tempo, old = p.at, L = this.lens; if (!p.frame(dt)) return;
+    if (p.at > old * 1.2) L.level = this.full; else if (L.level > 1 && p.at < p.max * 0.72) L.level = 1; else if (L.level && p.at <= p.min + 0.02 && p.min < p.max) { L.free(); L.level = 0; }
+    this.r.setPixelRatio(p.at); this.r.setSize(this.w, this.h, false); try { localStorage.setItem('cf_pace', (p.at / p.max).toFixed(2)); } catch { /* it learns again next time */ }
   }
   loadMap(w: World) {
     if (this.map?.w === w) return; this.map?.dispose(); this.map = new MapView(w, this.quality > 0); this.scene.add(this.map.group); U.uLight.value = this.map.light;
@@ -111,11 +119,11 @@ export class Engine {
   private thumbKey(it: Item, me: Cosmetics) { return it.slot + it.id + me.color + (it.slot === 'face' || it.slot === 'finish' || it.slot === 'aura' ? me.toy : ''); }
   portrait(cos: Cosmetics): string {
     const { pal: _p, trail: _t, brk: _b, ...look } = cos, key = JSON.stringify(look), old = this.thumbs.get(key); if (old) return old;
-    const t = new Toy(cos, true); t.update(0.001, 0, Math.PI / 2 - 0.35); const u = this.snapshot(t.root, 1.75, 3.35, 1.33); t.dispose(); if (this.thumbs.size > 400) this.thumbs.clear(); this.thumbs.set(key, u); return u;
+    const t = new Toy(cos, true, false, 1); t.update(0.001, 0, Math.PI / 2 - 0.35); const u = this.snapshot(t.root, 1.75, 3.35, 1.33); t.dispose(); if (this.thumbs.size > 400) this.thumbs.clear(); this.thumbs.set(key, u); return u;
   }
   itemThumb(it: Item, me: Cosmetics): string {
     const color = me.color, key = this.thumbKey(it, me), old = this.thumbs.get(key); if (old) return old; let u = '';
-    if (it.slot === 'toy' || it.slot === 'face' || it.slot === 'finish' || it.slot === 'aura') { const t = new Toy({ ...DEFAULT_COS, color, toy: me.toy, [it.slot]: it.id }, true); t.update(0.001, 0, Math.PI / 2 - (it.slot === 'finish' ? 0.5 : 0.12)); u = this.snapshot(t.root, 1.5, it.slot === 'face' ? 2.3 : 4.5, it.slot === 'face' ? 1.36 : 0.92); t.dispose(); }
+    if (it.slot === 'toy' || it.slot === 'face' || it.slot === 'finish' || it.slot === 'aura') { const t = new Toy({ ...DEFAULT_COS, color, toy: me.toy, [it.slot]: it.id }, true, false, it.slot === 'toy' ? 1 : 0); t.update(0.001, 0, Math.PI / 2 - (it.slot === 'finish' ? 0.5 : 0.12)); u = this.snapshot(t.root, 1.5, it.slot === 'face' ? 2.3 : 4.5, it.slot === 'face' ? 1.36 : 0.92); t.dispose(); }
     else if(it.slot==='finisher'&&it.id!=='none'){
       const geometry=prop(it.id).build(), mesh=new THREE.Mesh(geometry,toyMat(true));
       geometry.center();mesh.rotation.y=.24;

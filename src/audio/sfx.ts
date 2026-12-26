@@ -14,7 +14,10 @@ export function wire(c: AudioContext) {
   const small = room(c, 0.7, 0.72), big = room(c, 2.2, 0.8), a = c.createGain(), b = c.createGain(); a.gain.value = 0.32; b.gain.value = 0.75; out.connect(small).connect(a).connect(k); music.connect(big).connect(b).connect(k);
   noiseB = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = noiseB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; setVol();
 }
-export function unlock() { if (!ctx) { try { wire(new AudioContext()); } catch { return; } } if (ctx!.state === 'suspended') void ctx!.resume(); }
+/** Starts the sound, or starts it again. An iPhone also stops it for a phone call or another app, and then calls it interrupted. */
+export function unlock() { if (!ctx) { try { wire(new AudioContext()); } catch { return; } } wake(ctx); }
+export function wake(c: AudioContext | null) { if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => {}); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(ctx); });
 export function setVol() { if (!ctx) return; out.gain.value = vol.sfx; music.gain.value = vol.music * 0.5; }
 
 // ---------- making noises ----------

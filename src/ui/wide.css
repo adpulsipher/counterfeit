@@ -24,7 +24,7 @@
   .brfeed{top:calc(58px + var(--st));max-height:calc(100dvh - var(--fh) - var(--st) - var(--sb));overflow:hidden}.brnote{top:calc(58px + var(--st))}.brnote span{padding:6px 14px}
   .hud.royale .low{left:0;right:0;top:36%}
   /* minigames: words on the left, the toy itself as tall as the screen */
-  .veil:has(>.taskw){padding-block:calc(6px + var(--st)) calc(6px + var(--sb))}
+  .veil.for-taskw{padding-block:calc(6px + var(--st)) calc(6px + var(--sb))}
   .taskw{position:relative;width:min(100%,calc((100dvh - 28px - var(--st) - var(--sb))*1.3 + 178px));padding-left:164px}.taskw>header{position:absolute;left:0;top:0;width:164px;margin:0;padding:12px 6px 6px 16px!important;flex-direction:column;align-items:flex-start;gap:10px}.taskw>header::after{display:none}.taskw>header h2{font-size:1.35rem;order:2}
   .taskw .body{padding:8px 14px 8px 0;overflow:visible}.taskw .body>p{position:absolute;left:16px;top:122px;width:138px;padding:0;font-size:.9rem;line-height:1.25}
   /* menu */

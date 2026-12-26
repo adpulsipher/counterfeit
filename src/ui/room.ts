@@ -95,7 +95,7 @@ export function openRoom(app:App){
   const root=h('div.toyBedroom'), a=p.album;
   let visit:Display|undefined;
   const close=()=>{
-    current?.dispose(); current=undefined; root.remove();
+    current?.dispose(); current=undefined; root.remove();document.body.classList.remove('visiting');
     window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',key,true);
     window.removeEventListener('blur',blur);
     app.menu();
@@ -157,7 +157,7 @@ export function openRoom(app:App){
     const hit=current?.point(e.clientX,e.clientY);
     if(hit==='arcade')arcade();else if(hit==='shelf')shelf();
   });
-  document.getElementById('ui')!.append(root);
+  document.getElementById('ui')!.append(root);document.body.classList.add('visiting');
   window.addEventListener('keydown',key,true);window.addEventListener('keyup',key,true);window.addEventListener('blur',blur);
   draw();
 }

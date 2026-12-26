@@ -23,7 +23,7 @@ export function openShop(app:App){
   const purse=h('span.purse'),card=h('div.shopCard.panel'),tags=stock.map(()=>h('div.tagline'));
   const paintPurse=()=>fill(purse,coin(),String(p.buttons));let shown='';
   const close=(then?:()=>void)=>{
-    shop?.dispose();shop=undefined;tick=undefined;root.remove();
+    shop?.dispose();shop=undefined;tick=undefined;root.remove();document.body.classList.remove('visiting');
     window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',key,true);window.removeEventListener('blur',blur);
     app.menu();then?.();
   };
@@ -58,6 +58,6 @@ export function openShop(app:App){
   };
   root.append(...tags,h('div.roomHead',null,h('button.btn.quiet',{onclick:()=>close()},icon('back'),'Leave'),h('div.roomPlate',null,h('b',null,'Toy shop'),h('small',null,SEASONS[seasonId()%4])),purse),h('div.roomFoot',null,card));
   root.addEventListener('pointerdown',e=>{if(e.target===root)shop?.point(e.clientX,e.clientY);});
-  document.getElementById('ui')!.append(root);
+  document.getElementById('ui')!.append(root);document.body.classList.add('visiting');
   window.addEventListener('keydown',key,true);window.addEventListener('keyup',key,true);window.addEventListener('blur',blur);
 }

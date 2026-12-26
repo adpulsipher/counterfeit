@@ -9,7 +9,7 @@ import { plan } from './plan';
 import { RoyaleHud, nth, with_ } from './royalehud';
 import { recordScars } from '../data/scars';
 import { GAMES, TITLES } from '../tasks/games';
-import { small } from './wide';
+import { small } from './wide'; import { keepSaves } from '../client/keep';
 import { W as TW, H as TH } from '../tasks/kit';
 import { EMOTES, type FromHost, type SabKind, type Meeting, type Act } from '../sim/protocol';
 import { COLORS, ITEM, itemKey } from '../data/items';
@@ -101,7 +101,7 @@ export class Hud {
       if (sab) { const cd = Math.max(0, (st?.sabCd || 0) - T); (foot.children.length ? [...foot.children] : (['lights', 'radio', 'hold', 'purge'] as SabKind[]).map((k) => foot.appendChild(h('button.btn', { class: k === 'hold' || k === 'purge' ? 'red' : 'quiet', onclick: () => { g.send({ k: 'sab', kind: k }); m.close(); } }, icon(SAB[k]), h('span', { 'data-n': d.sabNames[k] }))))).forEach((b) => { const o = b as HTMLButtonElement, n = o.querySelector('[data-n]') as HTMLElement; o.disabled = cd > 0 || !!st?.sab; n.textContent = n.dataset.n + (cd > 0 ? ` (${Math.ceil(cd)})` : ''); }); }
     };
     cv.addEventListener('click', (e) => { const r = (e.target as Element).closest('.dr'); if (r && !r.classList.contains('off')) { sfx.tap(); g.send({ k: 'door', room: (r as any).dataset.room }); } });
-    const m = sheet(sab ? 'Cause trouble' : d.name, [cv, sab ? foot : null], { cls: 'wide mapw', onclose: () => { this.map = null; this.app.block(!!this.cam); } }); m.el.style.background = 'rgba(5,10,20,.3)'; this.map = { close: m.close, upd }; this.app.block(false); upd();
+    const m = sheet(sab ? 'Cause trouble' : d.name, [cv, sab ? foot : null], { cls: 'wide mapw' + (sab ? ' trouble' : ''), onclose: () => { this.map = null; this.app.block(!!this.cam); } }); m.el.style.background = 'rgba(5,10,20,.3)'; this.map = { close: m.close, upd }; this.app.block(false); upd();
   }
   private emotes() {
     if(this.emo){this.emo.remove();this.emo=null;return;}
@@ -219,7 +219,7 @@ export class Hud {
     });
   }
   private results(m: Extract<FromHost, { k: 'over' }>) {
-    const g = this.g, A = this.app, r = m.reward, won = m.roles[g.me] === m.win, P = profile;
+    keepSaves(); const g = this.g, A = this.app, r = m.reward, won = m.roles[g.me] === m.win, P = profile;
     const played=g.player(g.me)?.cos??P.cos,stats=m.stats[g.me];
     const repairs=stats?recordScars(played,P.history,won,stats):'';
     this.closeAll(); this.dispMeet(); this.dying = false; P.buttons += r.total; P.stats.games++; if (won) P.stats.wins++; P.stats.tasks += m.stats[g.me]?.tasks || 0; P.stats.breaks += m.stats[g.me]?.kills || 0; P.stats.earned += r.total; recordRound(g.player(g.me)?.cos.toy??P.cos.toy,won,m.stats[g.me]?.tasks??0,m.stats[g.me]?.kills??0,g.settings.mode); A.saveProfile(); const go = () => {
