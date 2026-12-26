@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Counterfeit</title>
+<meta name="description" content="A toybox-at-night deduction game for 4 to 10 players. Play online or on your own Wi-Fi, free in the browser.">
+<meta name="theme-color" content="#0c1424">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./icon-192.png">
+<style>#windup{z-index:100;color:#f0e2c3;pointer-events:none;background:#0c1424;place-content:center;justify-items:center;font:400 26px Londrina Solid,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Noto Sans,Ubuntu,Cantarell,Helvetica Neue;display:grid;position:fixed;inset:0}#windup img{width:108px;animation:.9s ease-in-out infinite alternate crank}#windup span{margin:32px 0 14px}#windup b{width:202px;box-shadow:0 1px #f2b33a33}#windup i{background:repeating-linear-gradient(90deg,#1a2640 0 2px,#0000 2px 40px) 0 0/40px 14px,repeating-linear-gradient(90deg,#1a2640 0 1px,#0000 1px 8px) 0 100%/8px 7px repeat-x,#f2b33a;width:14px;height:14px;transition:width .25s ease-out;animation:.7s linear infinite ribbon;display:block}@keyframes crank{0%{transform:rotate(-12deg)}to{transform:translateY(-9px)rotate(12deg)}}@keyframes ribbon{to{background-position:40px 0,40px 100%}}@media (prefers-reduced-motion:reduce){#windup img,#windup i{animation:none}}</style>
+<link rel="preload" as="fetch" crossorigin="anonymous" href="./assets/all-CKlWcyUY.bin">
+<script>
+// If the game itself cannot start, say why instead of winding forever.
+addEventListener('error',function(e){var w=document.getElementById('windup'),t=e.target;if(!w)return;if(t&&t.tagName==='SCRIPT')w.textContent='The game did not finish loading. Check the connection, then reload the page.';else if(e.message)w.textContent='This browser is too old for the game. Update it, or open the game in a newer Chrome, Edge, Safari or Firefox.';else return;w.style.padding='0 24px';w.style.textAlign='center'},true);
+</script>
+  <script type="module" crossorigin src="./assets/index-D2T24gd8.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BQZWCZUM.css">
+</head>
+<body style="margin:0;background:#0c1424"><div id="windup" role="status"><img src="./icon.svg" alt=""><span>Winding up the toys…</span><b><i></i></b></div><canvas id="view"></canvas><div id="ui"></div></body>
+</html>
