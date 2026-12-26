@@ -10,9 +10,11 @@ function read(k:string){try{return localStorage.getItem(key+k)}catch{return null
 function write(k:string,v:string){try{localStorage.setItem(key+k,v);return true}catch{return false}}
 const token=read('token')||rand();
 write('token',token);
+export const DESIGNS=200;
 export const workshop={
   saved():string[]{try{return JSON.parse(read('designs')||'[]').filter((v:string)=>unpack(v))}catch{return []}},
-  save(code:string){return write('designs',JSON.stringify([code,...this.saved().filter(x=>x!==code)].slice(0,40)))},
+  /** False when there is no room left. Nothing already saved is ever pushed out. */
+  save(code:string){const old=this.saved().filter(x=>x!==code);return old.length<DESIGNS&&write('designs',JSON.stringify([code,...old]))},
   forget(code:string){write('designs',JSON.stringify(this.saved().filter(x=>x!==code)))}
 };
 

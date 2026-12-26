@@ -5,7 +5,7 @@ import { profile,save } from '../client/profile';
 import { Toy } from '../render/toy';
 import { Geo,gearShape } from '../render/geo';
 import { toyMat } from '../render/materials';
-import { factory,workshop,week } from './community';
+import { factory,workshop,week,DESIGNS } from './community';
 import { floor,render } from './floor';
 import { choices,baseDesign,unpack,pack,parts,palette,secret,wings,type Design,type Part } from './design';
 import { openPlay,type Play } from './play';
@@ -201,7 +201,7 @@ export function openFactory(app:App,initial:Tab='Mine'){
     }
     if(page==='Saved'){
       const saved=workshop.saved();
-      panel.append(h('h3',null,'Your designs ('+saved.length+' of 40)'));
+      panel.append(h('h3',null,'Your designs ('+saved.length+' of '+DESIGNS+')'));
       if(!saved.length)panel.append(note('Save your first design below. Your saved toys stay on this device.'));
       saved.forEach(code=>panel.append(h('div.workRow',null,btn(unpack(code)!.title,()=>{d=unpack(code)!;setToy();draw()},code===pack(d)),btn('Remove',()=>{workshop.forget(code);draw()}))));
     }

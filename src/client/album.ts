@@ -7,7 +7,7 @@ export function album(a:any={}) {
   const choice=(v:any,n:number)=>count(v)%n;
   return {
     xp:count(a?.xp), boxes:count(a?.boxes), day:period(a?.day), week:period(a?.week), season:period(a?.season),
-    claims:Array.isArray(a?.claims)?a.claims.filter((k:any)=>typeof k==='string' && k.length<50).slice(-200) as string[]:[] as string[],
+    claims:Array.isArray(a?.claims)?a.claims.filter((k:any)=>typeof k==='string' && k.length<50).slice(-1000) as string[]:[] as string[],
     mastery:Object.fromEntries(toys.map(i=>[i.id,count(a?.mastery?.[i.id])])),
     best:count(a?.best), taps:count(a?.taps),
     wall:choice(a?.wall,4), wood:choice(a?.wood,3), light:choice(a?.light,3), rug:choice(a?.rug,4), furniture:choice(a?.furniture,3),

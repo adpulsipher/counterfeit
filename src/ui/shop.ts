@@ -27,12 +27,14 @@ export function openShop(app:App){
     window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',key,true);window.removeEventListener('blur',blur);
     app.menu();then?.();
   };
+  // A new toy takes the place of one designed in the workshop.
+  const dressed=(i:Item)=>{const c={...p.cos,[i.slot]:i.id};if(i.slot==='toy')delete c.build;return c;};
   const buy=(i:Item)=>{
     const c=PRICE[i.rarity],k=itemKey(i.slot,i.id);if(owns(k)||p.buttons<c)return;
-    p.buttons-=c;p.owned.push(k);p.cos={...p.cos,[i.slot]:i.id};save();sfx.buy();shown='';
+    p.buttons-=c;p.owned.push(k);p.cos=dressed(i);save();sfx.buy();shown='';
     app.showcase(i,'New in your collection',()=>{shop?.dispose();shop=toyshop(app.engine,p.cos,stock);paintPurse();shown='';});
   };
-  const wear=(i:Item)=>{p.cos={...p.cos,[i.slot]:i.id};save();shown='';shop?.dispose();shop=toyshop(app.engine,p.cos,stock);toast(i.name+' is on.');};
+  const wear=(i:Item)=>{p.cos=dressed(i);save();shown='';shop?.dispose();shop=toyshop(app.engine,p.cos,stock);toast(i.name+' is on.');};
   function act(){
     const d=shop?.door;if(d){close(()=>d.k==='room'?openRoom(app):app.wardrobe());return;}
     const i=stock[shop?.near??-1];if(!i)return;if(owns(itemKey(i.slot,i.id)))wear(i);else buy(i);

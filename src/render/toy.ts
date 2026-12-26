@@ -155,7 +155,7 @@ export class Toy {
   react(event:Reaction){this.flair.react(event);}
   stagePet(){this.flair.animatePet(0,0,true);}
   private custom?:ReturnType<typeof assemble>;
-  private design?:ReturnType<typeof unpack>;
+  private hat?: THREE.Mesh; private design?:ReturnType<typeof unpack>;
   private get stride(){return GAIT[this.design?['captain','luna','robot','fox'][this.design.gait]:this.kit.id];}
   private legend?: (time: number, walk: number, speed: number, wave: number) => void;
   private blinkAt = 1 + Math.random() * 3; private walk = Math.random() * 6; private spin = 0; private dead = false; private look = [0, 0, 0, 0]; private lookAt = 0; private wk = 0; private sway = 0; private lastA = NaN; private waving = 0;
@@ -174,7 +174,7 @@ export class Toy {
       this.custom=assemble(this.design,(geo,bone)=>{const q=put(geo.build(),tm,bone);q.userData.legend=true;return q},!!hat,hex);
     }
     this.legend = animateLegend(k.id, B.tail, (g, bone) => put(g.build(), tm, bone), !!hat);
-    this.key = put(keyGeo(cos.key), tm, 'body'); this.key.position.set(k.key[0], k.key[1], k.key[2]); this.key.scale.setScalar(k.key[3] * 0.86); if (hat) { const q = put(hat, tm, 'head'); q.position.set(k.hat[0] - J.head[0], k.hat[1] - J.head[1], k.hat[2] - J.head[2]); q.scale.setScalar(k.hat[3]); q.rotation.x = k.hat[4]; }
+    this.key = put(keyGeo(cos.key), tm, 'body'); this.key.position.set(k.key[0], k.key[1], k.key[2]); this.key.scale.setScalar(k.key[3] * 0.86); if (hat) { const q = (this.hat = put(hat, tm, 'head')); q.position.set(k.hat[0] - J.head[0], k.hat[1] - J.head[1], k.hat[2] - J.head[2]); q.scale.setScalar(k.hat[3]); q.rotation.x = k.hat[4]; }
     const ag = addGeo(cos.face, k, hex); if (ag) onHead(ag, tm); if (face.paint) { const m = patch(new THREE.MeshStandardMaterial({ map: paintTex(cos.face, k), transparent: true, roughness: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { flat }); this.mats.push(m); onHead(drapeGeo(k), m); }
     if (!flat) { blobM ||= mkBlob(); blobG ||= new THREE.PlaneGeometry(1.5, 1.5); this.blob = new THREE.Mesh(blobG, blobM); this.blob.rotation.x = -PI / 2; this.blob.position.y = 0.025; this.blob.renderOrder = -1; this.root.add(this.blob); }
     const pg = broken ? null : palGeo(cos.pal); if (pg) { this.pal = new THREE.Mesh(pg, tm); this.pal.position.set(0.8, 0, -0.5); }
@@ -257,7 +257,7 @@ export class Toy {
   setFace(dead: boolean) { this.dead = dead; if (dead && !this.crosses) { const q = new THREE.Mesh(crossGeo(this.kit), toyMat(this.flat)), h = this.kit.joints.head; q.position.set(-h[0], -h[1], -h[2]); this.b.head.add(q); this.crosses = q; } if (this.crosses) this.crosses.visible = dead; this.pose(0, 0); }
   /** Limp limbs and a head that has come off, for a toy lying on its back. */
   fallApart() { this.setFace(true); this.key.visible = false; const B = this.b, J = this.kit.joints.head; if (this.blob) this.blob.visible = false; B.head.position.set(0.55, J[1] + 0.42, 0.08 - J[2]); B.head.rotation.set(0.32, 0.25, -0.6); B.armL.rotation.set(0.1, 0, 1.0); B.foreL.rotation.set(-0.5, 0, 0.3); B.armR.rotation.set(0.15, 0, -0.55); B.foreR.rotation.set(-0.2, 0, -0.5); B.legL.rotation.set(-0.35, 0, 0.22); B.shinL.rotation.x = 0.5; B.legR.rotation.set(-0.08, 0, -0.16); B.tail.rotation.set(0, 0, 0); return this; }
-  dispose() { this.flair.dispose(); this.root.removeFromParent(); this.pal?.removeFromParent(); this.pal?.geometry.dispose(); for (const m of this.extra) if (m === this.key || m.userData.legend) m.geometry.dispose(); for (const m of this.mats) m.dispose(); this.skel.dispose(); }
+  dispose() { this.flair.dispose(); this.root.removeFromParent(); this.pal?.removeFromParent(); this.pal?.geometry.dispose(); this.hat?.geometry.dispose(); for (const m of this.extra) if (m === this.key || m.userData.legend) m.geometry.dispose(); for (const m of this.mats) m.dispose(); this.skel.dispose(); }
 }
 /** A broken toy: on its back, head rolled off, spring showing, key gone. Call userData.dispose() when it goes. */
 export function brokenToy(cos: Cosmetics, flat = false): THREE.Group {

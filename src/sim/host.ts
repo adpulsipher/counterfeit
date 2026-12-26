@@ -20,7 +20,7 @@ export const TASK_TIME: Record<GameId, number> = { marble: 9, wind: 5, music: 9,
 export interface P {
   id: string; name: string; cos: Cosmetics; bot: boolean; uid: string; connected: boolean; goneAt: number;
   x: number; y: number; a: number; moving: boolean; alive: boolean; role: Role; playing: boolean;
-  tasks: MyTask[]; kc: number; vent: number; inspect: number; cams: boolean; seat: number; meetingsLeft: number; lastMv: number; downUntil: number; heard?: number;
+  tasks: MyTask[]; kc: number; vent: number; inspect: number; cams: boolean; seat: number; meetingsLeft: number; lastMv: number; downUntil: number; /** What they earned in a game that ended while they were cut off. */ over?: FromHost; heard?: number;
   tasksDone: number; kills: number; goodVotes: number; wins: number; lastEmote: number; lastChat: number; ventUses: number; /** In a packing box: when it is time to come out. Otherwise: when they may hide again. */ boxAt: number; bank: number; mind?: BotMind;
 }
 
@@ -47,7 +47,7 @@ export class Host {
 
   // ---------- helpers ----------
   send(id: string, m: FromHost) { const p = this.players.get(id); if (p && !p.bot && p.connected) this.out(id, m); }
-  all(m: FromHost, f?: (p: P) => boolean) { for (const p of this.players.values()) if (!p.bot && p.connected && (!f || f(p))) this.out(p.id, m); }
+  all(m: FromHost, f?: (p: P) => boolean) { for (const p of this.players.values()) if (!p.bot && p.connected && (p.playing || this.phase === 'lobby' || m.k === 'lobby' || m.k === 'note') && (!f || f(p))) this.out(p.id, m); } // whoever is waiting for the next game hears nothing of this one
   get active() { return [...this.players.values()].filter((p) => p.playing); }
   alive() { return this.active.filter((p) => p.alive); }
   fakes() { return this.active.filter((p) => p.role === 'fake'); }
@@ -107,15 +107,17 @@ export class Host {
     for (const x of this.bodies) if (x.pid === a) x.pid = b;
     if (this.votes[a]) { this.votes[b] = this.votes[a]; delete this.votes[a]; }
     for (const k in this.votes) if (this.votes[k] === a) this.votes[k] = b;
-    if (this.meeting) { const m = this.meeting; m.voted = m.voted.map((v) => (v === a ? b : v)); m.dead = m.dead.map((v) => (v === a ? b : v)); if (m.by === a) m.by = b; if (m.victim === a) m.victim = b; }
-    for (const p of this.players.values()) p.mind?.rename(a, b);
+    if (this.meeting) { const m = this.meeting; m.voted = m.voted.map((v) => (v === a ? b : v)); m.dead = m.dead.map((v) => (v === a ? b : v)); m.newDead = m.newDead.map((v) => (v === a ? b : v)); if (m.by === a) m.by = b; if (m.victim === a) m.victim = b; }
+    for (const h of this.holders) if (h.has(a)) { h.set(b, h.get(a)!); h.delete(a); }
+    for (const k in this.talks) if (this.talks[k].to === a) this.talks[k].to = b; if (this.talks[a]) { this.talks[b] = this.talks[a]; delete this.talks[a]; }
+    for (const p of this.players.values()) { p.mind?.rename(a, b); if (p.over?.k === 'over') { const o = p.over, mv = <T>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k === a ? b : k, v])); p.over = { ...o, roles: mv(o.roles), stats: mv(o.stats) }; } }
   }
   private freeColor(c: number) { const used = new Set([...this.players.values()].map((p) => p.cos.color)); for (let i = 0; i < COLORS.length; i++) { const k = (c + i) % COLORS.length; if (!used.has(k)) return k; } return c; }
   private freeName(n: string) { const used = new Set([...this.players.values()].map((p) => p.name.toLowerCase())); let o = n, i = 2; while (used.has(o.toLowerCase())) o = n.slice(0, 10) + ' ' + i++; return o; }
   removePlayer(id: string, kicked = false) {
     const p = this.players.get(id); if (!p) return;
     if (this.phase === 'lobby' || !p.playing || kicked) {
-      this.players.delete(id); if (p.playing) { this.dropSeat(p); if (p.alive) { this.gone(p); this.forgetTasks(p); } this.everyoneVoted(); this.stateDirty = true; this.checkEnd(); } this.syncBots(); this.lobbyChanged(); return;
+      this.players.delete(id); if (p.playing) { this.dropSeat(p); if (p.alive) this.gone(p); this.forgetTasks(p); this.everyoneVoted(); this.stateDirty = true; this.checkEnd(); } this.syncBots(); this.lobbyChanged(); return;
     }
     p.connected = false; p.goneAt = this.t; p.cams = false; p.moving = false; this.dropSeat(p); this.everyoneVoted(); this.lobbyChanged();
   }
@@ -126,8 +128,11 @@ export class Host {
   private resume(p: P) {
     if (this.phase === 'lobby') return;
     if (!p.playing) return;
+    if (this.phase === 'end' && !p.over) { p.playing = false; this.send(p.id, { k: 'note', text: 'That game just ended. You are in the next one.' }); return; }
+    this.dropSeat(p); p.vent = -1; p.inspect = 0; p.cams = false; // their screen starts afresh, so they do too
     this.send(p.id, { k: 'begin', t: this.t, settings: this.settings, role: p.role, fakes: this.knownFakes(p), tasks: p.tasks, x: p.x, y: p.y, playAt: this.playAt, players: this.lobbyList(), ghost: !p.alive }); this.arena.br?.full(p);
     if (this.meeting) this.send(p.id, { k: 'meet', m: this.meeting });
+    if (p.over) { this.send(p.id, p.over); p.over = undefined; }
     this.stateDirty = true;
   }
   syncBots() {
@@ -225,7 +230,7 @@ export class Host {
       case 'settings': if (id === this.hostId && this.phase === 'lobby') { this.settings = cleanSettings({ ...s, ...(m.s?.mode && m.s.mode !== s.mode ? forMode(m.s.mode, m.s.map ?? s.map) : {}), ...m.s }); this.syncBots(); this.lobbyChanged(); } break;
       case 'start': if (id === this.hostId) this.start(); break;
       case 'lobby': if (id === this.hostId && this.phase !== 'lobby') this.toLobby(); break;
-      case 'kick': if (id === this.hostId && m.id !== id) { this.send(m.id, { k: 'no', why: 'The host removed you from the lobby.' }); if (this.players.get(m.id)?.bot) { this.settings.bots = Math.max(0, this.settings.bots - 1); } this.removePlayer(m.id, true); } break;
+      case 'kick': if (id === this.hostId && m.id !== id) { this.send(m.id, { k: 'no', why: 'The host removed you from the lobby.' }); if (this.players.get(m.id)?.bot) { this.settings.bots = Math.max(0, [...this.players.values()].filter((q) => q.bot).length - 1); } this.removePlayer(m.id, true); } break;
       case 'mv': {
         if (![m.x, m.y, m.a].every(Number.isFinite)) break;
         if (this.phase === 'lobby') { const d = Math.hypot(m.x, m.y); const k = d > 6.4 ? 6.4 / d : 1; p.x = m.x * k; p.y = m.y * k; p.a = m.a; p.moving = !!m.m; break; }
@@ -375,7 +380,7 @@ export class Host {
   }
   private clearSab(_p?: P) { this.sab = null; this.sabCd = this.t + SAB_CD; this.stateDirty = true; }
   ride(p: P, seat: number): boolean {
-    if (seat < 0) { this.dropSeat(p); return true; }
+    if (!Number.isInteger(seat)) return false; if (seat < 0) { this.dropSeat(p); return true; }
     if (!this.map.train || seat >= this.world.seatCount() || this.seats[seat] || !p.alive || p.seat >= 0) return false;
     const q = this.world.seatPos(seat, this.gt); if (dist(p.x, p.y, q.x, q.y) > 4) return false;
     this.seats[seat] = p.id; p.seat = seat; this.stateDirty = true; return true;
@@ -411,7 +416,7 @@ export class Host {
     const m = this.meeting!, by: Record<string, string[]> = {};
     for (const v in this.votes) (by[this.votes[v]] ||= []).push(v);
     const top = Object.entries(by).sort((a, b) => b[1].length - a[1].length);
-    const tie = top.length > 1 && top[0][1].length === top[1][1].length, out = top.length && !tie && top[0][0] !== 'skip' ? top[0][0] : null;
+    const tie = top.length > 1 && top[0][1].length === top[1][1].length, out = top.length && !tie && this.players.has(top[0][0]) ? top[0][0] : null;
     m.result = { votes: this.settings.anonVotes ? Object.fromEntries(Object.entries(by).map(([k, v]) => [k, v.map(() => '?')])) : by, out, tie };
     const o = out ? this.players.get(out)! : null;
     for (const v in this.votes) { const p = this.players.get(v), w = this.players.get(this.votes[v]); if (p && w && p.role === 'toy' && w.role === 'fake') p.goodVotes++; }
@@ -434,6 +439,7 @@ export class Host {
     if (act) { try { text = phrase(act, p.mind?.persona || null, (id) => this.players.get(id)?.name || '?'); } catch { return; } }
     text = String(text || '').replace(/[\n\r]/g, ' ').trim().slice(0, 140); if (!text) return;
     if (!p.bot && this.t - p.lastChat < 0.6) return; p.lastChat = this.t;
+    if (!p.playing && this.phase !== 'lobby') { this.send(p.id, { k: 'note', text: 'You can chat when this game ends.' }); return; }
     const ghost = p.playing && !p.alive && this.phase !== 'lobby' && this.phase !== 'end';
     if (!ghost && this.phase !== 'meeting' && this.phase !== 'lobby' && this.phase !== 'end') return;
     this.all({ k: 'chat', id: p.id, text, ghost, t: this.t }, (q) => !ghost || !q.alive);
@@ -476,7 +482,7 @@ export class Host {
     for (const p of this.active) {
       const won = roles[p.id] === win, r: Reward = { base: 50, win: won ? 40 : 0, tasks: p.tasksDone * 4, kills: Math.min(p.kills, 6) * 8, extra: this.arena.br ? this.arena.br.bonus(p) : p.goodVotes * 6, total: 0 };
       r.total = r.base + r.win + r.tasks + r.kills + r.extra; if (won) p.wins++;
-      this.send(p.id, { k: 'over', win, why, roles, reward: r, stats, replay:this.arena.replay });
+      const over: FromHost = { k: 'over', win, why, roles, reward: r, stats, replay: this.arena.replay }; p.over = p.bot || p.connected ? undefined : over; this.send(p.id, over);
     }
     this.stateDirty = true; this.onOver?.(win, why);
   }
@@ -506,7 +512,7 @@ export class Host {
         if (h[0] && h[1] && ids.size > 1) this.clearSab();
       }
       for (const p of this.active) {
-        if (!p.connected && p.goneAt && t - p.goneAt > 25 && p.alive) { p.alive = false; this.gone(p); this.forgetTasks(p); this.note(p.name + ' left the game.'); this.stateDirty = true; }
+        if (!p.connected && p.goneAt && t - p.goneAt > 25) { p.goneAt = 0; if (p.alive) { p.alive = false; this.gone(p); this.note(p.name + ' left the game.'); } this.forgetTasks(p); this.stateDirty = true; }
         if(p.alive&&p.seat<0&&p.vent<0&&!this.arena.br?.air(p)){
           const pad=this.world.transfer(p.x,p.y);
           if(pad){p.x=pad.dest.x;p.y=pad.dest.y;this.send(p.id,{k:'tp',x:p.x,y:p.y});this.all({k:'fx',e:'pad',x:pad.x,y:pad.y});this.all({k:'fx',e:'pad',x:p.x,y:p.y});p.mind?.landed(pad.x,pad.y);}

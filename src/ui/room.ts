@@ -87,7 +87,7 @@ function arcade(){
     }
     board.append(...pads);fill(root,clock,h('p',null,'Repeat the pattern in order.'),board);next();
   }
-  function select(){fill(root,control('Button rush (best '+p.album.taps+')',reflex,true),control('Echo • Best '+p.album.best,memory));}
+  function select(){fill(root,control('Button rush (best '+p.album.taps+')',reflex,true),control('Echo (best '+p.album.best+')',memory));}
   select();
 }
 export function openRoom(app:App){

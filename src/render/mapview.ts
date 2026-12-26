@@ -204,7 +204,9 @@ export class MapView {
     for (const id in this.doors) { const on = doors.includes(id); this.doorK[id] = THREE.MathUtils.clamp(this.doorK[id] + (on ? dt * 6 : -dt * 4), 0, 1); const k = this.doorK[id], m = this.doors[id]; m.visible = k > 0.01; m.scale.y = k * (top ? 0.62 : 1) + 0.001; }
     const on = watched && (gt * 2) % 1 < 0.6; for (const l of this.camLeds) l.visible = on;
   }
-  dispose() { this.group.traverse((o) => { if(o instanceof THREE.InstancedMesh)o.dispose();if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); }); this.light.dispose(); this.group.removeFromParent(); }
+  dispose() {
+    const kept = new Set(Object.values(texCache)); this.group.traverse((o) => { for (const m of [(o as THREE.Mesh).material].flat()) { const t = (m as THREE.MeshStandardMaterial | undefined)?.map; if (t) { if (!kept.has(t)) t.dispose(); m.dispose(); } } }); // painted for this map only
+    this.group.traverse((o) => { if(o instanceof THREE.InstancedMesh)o.dispose();if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); }); this.light.dispose(); this.group.removeFromParent(); }
 }
 const texCache: Record<string, THREE.Texture> = {};
 function letterTex() { return (texCache.letters ||= cv(1024, 512, (c) => { c.clearRect(0, 0, 1024, 512); c.fillStyle = '#fff4e0'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '108px "Londrina Solid", sans-serif'; for (let i = 0; i < 26; i++) c.fillText(String.fromCharCode(65 + i), (i % 8) * 128 + 64, (i >> 3) * 128 + 70); })); }

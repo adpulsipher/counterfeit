@@ -69,9 +69,9 @@ export class Session {
     if (kind === 'online') {
       const { Peer } = await import('peerjs');
       await new Promise<void>((ok, no) => {
-        const p = new Peer({ config: { iceServers: ICE }, debug: 0 }); s.peer = p; let open = false; const fail = (t: string) => { if (open) { s.lost('The host left the game.'); return; } clearTimeout(to); p.destroy(); no(new Error(t)); };
+        const p = new Peer({ config: { iceServers: ICE }, debug: 0 }); s.peer = p; let open = false; const fail = (t: string) => { if (open) return; clearTimeout(to); p.destroy(); no(new Error(t)); };
         const to = setTimeout(() => fail('Found the lobby but could not connect. One of you may be on a strict network. Try another Wi-Fi or mobile data.'), 16000);
-        p.on('error', (e: any) => { if (!open || e.type !== 'network') fail(e.type === 'peer-unavailable' ? `No lobby has the code ${s.code}. Check the letters and try again.` : 'Could not reach the matchmaking server. Check your internet connection.'); });
+        p.on('error', (e: any) => { if (!open) fail(e.type === 'peer-unavailable' ? `No lobby has the code ${s.code}. Check the letters and try again.` : 'Could not reach the matchmaking server. Check your internet connection.'); });
         p.on('open', () => { const c = p.connect(ROOM_PREFIX + s.code, { reliable: true }); c.on('open', () => { open = true; clearTimeout(to); s.up = (m) => { if (c.open) c.send(m); }; ok(); }); c.on('data', (d) => s.down(d as FromHost)); c.on('close', () => s.lost('The host left the game.')); });
       });
     } else {

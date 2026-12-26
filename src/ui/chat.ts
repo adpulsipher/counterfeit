@@ -19,8 +19,8 @@ export class Chat {
   /** Everyone's name stands out in their own colour, so it is clear who is being talked about. */
   private words(text: string): (Node | string)[] {
     const ps = this.app.game.players.filter((p) => p.name), out: (Node | string)[] = []; if (!ps.length) return [text];
-    const re = new RegExp(`(?<![a-z0-9])(${ps.map((p) => p.name.replace(/[^a-zA-Z0-9 ]/g, '\\$&')).sort((a, b) => b.length - a.length).join('|')})(?![a-z0-9])`, 'gi'); let at = 0;
-    for (const m of text.matchAll(re)) { const p = ps.find((q) => q.name.toLowerCase() === m[0].toLowerCase())!; out.push(text.slice(at, m.index), h('span.men', { style: `--c:${COLORS[p.cos.color].hex}` }, p.name)); at = m.index! + m[0].length; }
+    const re = new RegExp(`(^|[^a-z0-9])(${ps.map((p) => p.name.replace(/[^a-zA-Z0-9 ]/g, '\\$&')).sort((a, b) => b.length - a.length).join('|')})(?![a-z0-9])`, 'gi'); let at = 0;
+    for (const m of text.matchAll(re)) { const p = ps.find((q) => q.name.toLowerCase() === m[2].toLowerCase()); if (!p) continue; out.push(text.slice(at, m.index! + m[1].length), h('span.men', { style: `--c:${COLORS[p.cos.color].hex}` }, p.name)); at = m.index! + m[0].length; }
     out.push(text.slice(at)); return out;
   }
   private typer: HTMLElement | null = null; private typeT = 0;
