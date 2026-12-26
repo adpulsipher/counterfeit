@@ -8,7 +8,7 @@ import type { MapDef, GameId } from '../maps/types';
 import { dist, shuffle, clamp } from '../core/geom';
 import { cleanCos, COLORS, type Cosmetics } from '../data/items';
 import { MAX_PLAYERS } from '../config';
-import { type Settings, type FromHost, type ToHost, type Phase, type Role, type MyTask, type Sab, type SabKind, type Body, type Meeting, type LobbyPlayer, type Reward, type Snap, type Act, DEFAULTS, cleanSettings, forMode, badGuys, evenly, F } from './protocol';
+import { type Settings, type FromHost, type ToHost, type Phase, type Role, type MyTask, type Sab, type SabKind, type Body, type Meeting, type LobbyPlayer, type Reward, type Snap, type Act, DEFAULTS, cleanSettings, forMode, badGuys, evenly, roundLength, F } from './protocol';
 import { BotMind, botIdentity, TOYS, topic } from './bots';
 import { phrase } from './language'; import { understand, lexicon, type Talk } from './words';
 
@@ -181,7 +181,7 @@ export class Host {
     this.quit = false; this.phase = 'intro'; this.playAt = this.t + 6; this.meetAt = this.playAt + s.meetingCd;
     this.arena = new Arena(this);
     this.even = evenly(s, (list.length - nf) / nf);
-    this.roundEnd = this.playAt + grace(s.mode,s.hideTime) + Math.round(s.roundTime * this.even.round);
+    this.roundEnd = this.playAt + grace(s.mode,s.hideTime) + roundLength(s, (list.length - nf) / nf);
     this.arena.start(list);
     const T = this.map.tasks, common = shuffle(T.filter((t) => t.kind === 'common' && this.taskOk(t.steps))).slice(0, s.common);
     this.tasksTotal = 0; this.tasksDone = 0;
@@ -288,7 +288,7 @@ export class Host {
   /** How long a hunter waits after a catch. */
   rest(): number {
     const s = this.settings, m = s.mode, base = m === 'classic' ? s.killCd * (this.map.pace || 1) : m === 'infection' ? 3 : s.catchCd;
-    if (combat(m) || m === 'infection' || m === 'potato') return base;
+    if (m === 'infection') return base * this.even.rest; if (combat(m) || m === 'potato') return base;
     if (s.even) return base * this.even.rest;
     return base * (m === 'recall' ? 1 : 1 + 0.6 * (this.hunters - 1));
   }

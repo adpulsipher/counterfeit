@@ -1,4 +1,4 @@
-import { sfx, unlock } from '../audio/sfx';
+import { sfx, unlock, rewake } from '../audio/sfx';
 type Kid = Node | string | number | null | undefined | false | Kid[];
 type Attrs = Record<string, any>;
 /** Tiny element builder. `.cls` selectors, on* handlers, plain attributes. */
@@ -35,3 +35,4 @@ export const confirmBox = (title: string, text: string, yes: string, go: () => v
 export async function copy(t: string, ok: string) { try { await navigator.clipboard.writeText(t); toast(ok); } catch { const i = h('textarea', { readonly: true }); i.value = t; document.body.append(i); i.select(); try { document.execCommand('copy'); toast(ok); } catch { toast('Copying was blocked. Select the text and copy it by hand.'); } i.remove(); } }
 export const fmt = (s: number) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(e, unlock, { capture: true, passive: true }); // a finger only counts once it lifts
+document.addEventListener('visibilitychange', () => { if (!document.hidden) rewake(); });

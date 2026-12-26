@@ -104,6 +104,8 @@ export class Flair {
     const obj=mesh(particles(id),this.flat);
     this.root.add(obj);this.fx.push(obj);return obj;
   }
+  /** In first person, sparkles right in front of your eyes would fill the whole view. */
+  crowd(on:boolean){const m=on?0:1;for(const q of this.fx)q.layers.mask=m;}
   react(event:Reaction){
     if(event==='break'&&!this.flat){
       for(const other of companions){

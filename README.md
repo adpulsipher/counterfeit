@@ -80,3 +80,5 @@ To rename the game, change `GAME_NAME` in `src/config.ts`, the title in `index.h
 - The host's browser runs the game, so the lobby closes if the host leaves.
 - Browsers only allow the microphone on secure pages, so voice works on the website but not for guests on the LAN launcher.
 - Progress is saved in the browser. *Settings* has a code to move it to another device.
+- It is built for Chrome and Edge 88, Safari and iOS 15, and Firefox 90 or later. The browser needs WebGL 2.
+- Toy models live in `src/assets/toys`: `all.bin` loads first with every toy at game size, and each toy has its own close-up file that is fetched when it is needed. `tools/bake/bake.ts` writes them.

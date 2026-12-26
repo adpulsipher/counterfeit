@@ -17,7 +17,8 @@ export function wire(c: AudioContext) {
 /** Starts the sound, or starts it again. An iPhone also stops it for a phone call or another app, and then calls it interrupted. */
 export function unlock() { if (!ctx) { try { wire(new AudioContext()); } catch { return; } } wake(ctx); }
 export function wake(c: AudioContext | null) { if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => {}); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(ctx); });
+/** For coming back to the page. */
+export const rewake = () => wake(ctx);
 export function setVol() { if (!ctx) return; out.gain.value = vol.sfx; music.gain.value = vol.music * 0.5; }
 
 // ---------- making noises ----------

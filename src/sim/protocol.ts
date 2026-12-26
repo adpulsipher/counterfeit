@@ -40,7 +40,7 @@ export const DEFAULTS: Settings = {
 /** These belong to the lobby. Everything else belongs to the mode, and changes with it. */
 export const SHARED = ['map', 'mode', 'camera', 'part', 'bots', 'botSkill', 'voice'] as const;
 const PRESET: Record<Mode, Partial<Settings>> = {
-  classic: {}, awake:{catchCd:10,roundTime:180}, hide: { catchCd: 14 }, recall: { catchCd: 15, roundTime: 90 }, infection: { roundTime: 60 }, prop: { catchCd: 6 }, royale: { roundTime: 210 }, potato: {}, double: { catchCd: 7 }, midnight: { catchCd: 6 }, boss: { catchCd: 6 },
+  classic: {}, awake:{catchCd:13,roundTime:180}, hide: { catchCd: 17 }, recall: { catchCd: 17, roundTime: 90 }, infection: { roundTime: 60 }, prop: { catchCd: 6 }, royale: { roundTime: 210 }, potato: {}, double: { catchCd: 7 }, midnight: { catchCd: 6 }, boss: { catchCd: 6 },
 };
 /** The part of the settings that belongs to a mode. */
 export function modeOnly(s: Partial<Settings>): Partial<Settings> { const o: any = { ...s }; for (const k of SHARED) delete o[k]; return o; }
@@ -48,11 +48,16 @@ export function modeOnly(s: Partial<Settings>): Partial<Settings> { const o: any
 export const forMode = (m: Mode, map?: Settings['map']): Partial<Settings> => { const big = m === 'royale' && map && Object.hasOwn(MAPS, map) ? MAPS[map].royale : undefined; return { ...modeOnly(DEFAULTS), ...(Object.hasOwn(PRESET, m) ? PRESET[m] : {}), ...(big ? { roundTime: big.round } : {}) }; };
 /** With "Even teams" on, how much longer hunters rest and rounds last for this many toys per hunter. The numbers in the settings are for five. */
 export function evenly(s: Settings, prey: number): { rest: number; round: number; work: number } {
-  if (!s.even || ['royale', 'double', 'potato', 'infection'].includes(s.mode)) return { rest: 1, round: 1, work: 1 };
-  const q = Math.max(0.2, prey / 5); const big = s.mode === 'classic' || s.mode === 'boss' || s.mode === 'prop'; return { rest: Math.max(s.mode === 'classic' ? 0.6 : 0.35, Math.min(3, q ** (s.mode === 'classic' ? -2.2 : big ? -1.6 : s.mode === 'recall' ? -0.3 : -1))), round: s.mode === 'classic' ? 1 : Math.max(0.7, Math.min(1.45, q ** (s.mode === 'boss' ? 0.6 : 0.35))), work: Math.max(0.75, Math.min(1.35, q ** 0.5)) };
+  if (!s.even || ['royale', 'double', 'potato'].includes(s.mode)) return { rest: 1, round: 1, work: 1 };
+  // How strongly each mode leans on the size of the group: [shortest rest, rest, round length].
+  const [least, a, b] = ({ classic: [0.42, 3, 0], awake: [0.35, 1.2, 0.35], hide: [0.35, 1.2, 0.35], boss: [0.35, 1.6, 0.6], prop: [0.35, 1.6, 0.35], recall: [1, 0, 0.25], infection: [1, 2.5, 0.9] } as Partial<Record<Mode, number[]>>)[s.mode] || [0.35, 1, 0.35], q = Math.max(0.2, prey / 5);
+  return { rest: Math.max(least, Math.min(3, q ** -a)), round: Math.max(0.7, Math.min(s.mode === 'infection' ? 1 : 1.45, q ** b)), work: Math.max(0.75, Math.min(1.35, q ** 0.5)) };
 }
+/** How long a round really lasts, in whole quarter minutes. */
+export const roundLength = (s: Settings, prey: number) => { const k = evenly(s, prey).round; return k === 1 ? s.roundTime : Math.round((s.roundTime * k) / 15) * 15; };
 /** How many hunters, counterfeits or giants really play. A few toys always have to be left to catch. */
-export function badGuys(s: Settings, n: number, bots = n): number { return s.mode === 'boss' ? Math.max(1, Math.min(s.bosses, bots, n - 1)) : Math.max(1, Math.min(s.fakes, Math.floor(s.mode === 'classic' ? (n - 1) / 2 : n / 3))); }
+/** One counterfeit against eight or more nearly always loses, so the group size switch sends a second. */
+export function badGuys(s: Settings, n: number, bots = n): number { if (s.mode === 'classic' && s.even && s.fakes === 1 && n >= 9) return 2; return s.mode === 'boss' ? Math.max(1, Math.min(s.bosses, bots, n - 1)) : Math.max(1, Math.min(s.fakes, Math.floor(s.mode === 'classic' ? (n - 1) / 2 : n / 3))); }
 export const RANGES: Partial<Record<keyof Settings, [number, number, number]>> = {
   fakes: [1, 3, 1], bots: [0, 9, 1], botSkill: [0, 2, 1], speed: [0.75, 1.75, 0.25], toyVision: [0.5, 2, 0.25], fakeVision: [0.5, 2.5, 0.25],
   killCd: [10, 60, 5], killRange: [1.4, 2.8, 0.1], meetings: [0, 5, 1], meetingCd: [0, 60, 5], discuss: [0, 60, 5], vote: [15, 180, 15],

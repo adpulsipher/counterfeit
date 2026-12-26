@@ -187,6 +187,7 @@ export class Toy {
     this.flair=new Flair(this.root,flat,broken?'none':cos.aura,this.pal);
     this.flair.pivot.add(this.inner); this.pose(0, 0);this.flair.tick(0,this.phase,0,false);
   }
+  crowd(on: boolean) { this.flair.crowd(on); }
   private shells = 4;
   /** Its close-up model has arrived: change into it without anything else moving. */
   closer() { const G = kitGeo(this.kit, 0); this.body.geometry = this.hat ? G.bare : G.full; if (this.pre) this.pre.geometry = this.body.geometry; if (this.fur) this.fur.geometry = furGeo(this.kit, 0, this.shells) || this.fur.geometry; }
