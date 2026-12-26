@@ -42,7 +42,7 @@ export class Host {
   /** Statistics for the balance simulator. */
   log: string[] = []; onOver?: (win: Role, why: string) => void;
   locked = false;
-  arena = new Arena(this); private hunters = 1; even = { rest: 1, round: 1, work: 1 };
+  arena = new Arena(this); hunters = 1; even = { rest: 1, round: 1, work: 1 };
 
   constructor(private out: (id: string, m: FromHost) => void) {}
 

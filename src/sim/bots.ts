@@ -63,7 +63,7 @@ export class BotMind {
   rename(a: string, b: string) { for (const o of [this.sus, this.why, this.heat, this.seen, this.trail, this.near, this.claims, this.pushed, this.along, this.grounds, this.hard, this.hold, this.bond, this.noticed] as any[]) if (o[a] !== undefined) { o[b] = o[a]; delete o[a]; } if (this.dead.delete(a)) this.dead.add(b); if (this.proof?.who === a) this.proof.who = b; for (const p of this.piles) { p.who = p.who.map((v) => (v === a ? b : v)); p.all = p.all.map((v) => (v === a ? b : v)); if (p.victim === a) p.victim = b; } }
 
   begin() {
-    const n = this.h.active.length; const prior = -Math.log((n - 1) / Math.max(1, this.h.settings.fakes));
+    const n = this.h.active.length; const prior = -Math.log((n - 1) / Math.max(1, this.h.hunters));
     this.sus = {}; this.why = {}; this.heat = {}; this.seen = {}; this.trail = {}; this.near = {}; this.atSt = {}; this.shadow = {}; this.dead = new Set(); this.inspected = new Set(); this.pushed = {}; this.along = {}; this.grounds = {}; this.hard = {};
     for (const p of this.h.active) if (p !== this.me) { this.sus[p.id] = prior + (R() - 0.5) * 0.4; this.heat[p.id] = 0; }
     this.noticed = {}; this.stare = this.itchAt = this.aloneAt = this.hunch = 0; this.itch = ''; this.tailed = {}; for (const id in this.bond) { if (id in this.sus) this.sus[id] += clamp(this.bond[id], -0.4, 0.5); this.bond[id] *= 0.5; }
@@ -333,7 +333,7 @@ export class BotMind {
     const others = this.strangers(); if (others.length) { const w = others[0]; this.alibi = { room: this.room(), t, who: w.id }; }
     if (t < this.pauseUntil) return;
     const prey = this.visible.filter((p) => p.alive&&h.enemy(me,p)), toys = h.alive().filter((p) => p.role === 'toy').length, fakes = h.alive().length - toys;
-    const ready = t >= me.kc + (h.settings.fakes > 1 && h.settings.mode === 'classic' ? 4 + this.persona.sharp * 12 : 0), winning = toys - 1 <= fakes; // with a partner about, each one waits a little longer so two breaks do not land at once
+    const ready = t >= me.kc + (h.hunters > 1 && h.settings.mode === 'classic' ? 4 + this.persona.sharp * 12 : 0), winning = toys - 1 <= fakes; // with a partner about, each one waits a little longer so two breaks do not land at once
     if (ready && prey.length) {
       // proven toys are worth more broken, and a toy the table already doubts is worth more alive
       const o = prey.map((v) => { const risk = this.witnessRisk(v); return { v, d: dist(v.x, v.y, me.x, me.y), risk, s: risk * 7 + dist(v.x, v.y, me.x, me.y) - (this.inspected.has(v.id) ? 3 : 0) + (this.doubted[v.id] || 0) * 1.5 }; }).sort((a, b) => a.s - b.s)[0];
@@ -632,7 +632,7 @@ export class BotMind {
       }
       this.weighed = true;
       for (const id in this.hold) if (h.t >= this.hold[id] && !this.spoke[id] && !this.heard['ok' + id] && !this.together(id)) { this.spoke[id] = 1; this.blame(id, 0.36, 'quiet'); } // named, given time, and never answered
-      const spare = alive.length - 2 * h.settings.fakes, need = spare <= 2 ? -0.9 : (h.settings.fakes > 1 ? -0.8 : -0.45) + (this.bodyRoom ? 0 : 0.35); // the closer to losing, the less proof it takes
+      const spare = alive.length - 2 * h.hunters, need = spare <= 2 ? -0.9 : (h.hunters > 1 ? -0.8 : -0.45) + (this.bodyRoom ? 0 : 0.35); // the closer to losing, the less proof it takes
       const s = Object.keys(this.sus).filter((id) => h.players.get(id)?.alive).map((id) => ({ id, v: this.sus[id] + ((this.hard[id] || 0) + clamp((this.heat[id] || 0) - (this.hard[id] || 0), -0.6, 0.5)) * (0.75 - 0.35 * P.skeptic) + (R() - 0.5) * (1.3 - this.skill) })).sort((a, b) => b.v - a.v);
       if (s[0] && s[0].v > need + P.skeptic * 0.5 - P.brave * 0.4 && s[0].v - (s[1]?.v ?? -9) > 0.05) who = s[0].id;
       if (who !== 'skip' && spare > 2 && !this.hard[who] && (this.grounds[who] || 0) < 0.65) who = 'skip'; // a feeling, or one thin clue, is not enough while there is time to find out more

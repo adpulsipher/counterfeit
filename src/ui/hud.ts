@@ -11,7 +11,7 @@ import { recordScars } from '../data/scars';
 import { GAMES, TITLES } from '../tasks/games';
 import { small } from './wide'; import { keepSaves } from '../client/keep';
 import { W as TW, H as TH } from '../tasks/kit';
-import { EMOTES, type FromHost, type SabKind, type Meeting, type Act } from '../sim/protocol';
+import { EMOTES, badGuys, type FromHost, type SabKind, type Meeting, type Act } from '../sim/protocol';
 import { COLORS, ITEM, itemKey } from '../data/items';
 import { sfx, setMusic } from '../audio/sfx';
 import { brokenToy } from '../render/toy';
@@ -171,7 +171,7 @@ export class Hud {
   private dying = false; private dispMeet() { this.meet?.remove(); this.meet = null; this.sel = ''; this.voteKey = ''; }
   private card(cls = '') { this.clearStory(); this.story = h('div.over', { class: cls }); document.getElementById('ui')!.append(this.story); return this.story; }
   private intro(role: Role, fakes: string[]) {
-    const g = this.g, A = this.app, S = g.settings, bad = role === 'fake', me = g.player(g.me), rest = g.players.filter((p) => p.id !== g.me && (!bad || fakes.includes(p.id))), n = g.players.length, nf = S.mode === 'classic' ? Math.min(S.fakes, Math.max(1, Math.floor((n - 1) / 2))) : fakes.length; this.closeAll(); const L = rest.map((p) => p.cos), k = Math.floor(L.length / 2); if (me) L.splice(k, 0, me.cos); A.engine.stage.set('line', L); A.engine.stage.tint.set(bad ? '#ff5b4a' : '#ffcf8f'); if (bad) { (A.engine.stage as any).key.color.set('#ff6a52'); } A.mode = 'stage'; setMusic('off'); sfx.reveal(bad); const c = this.card(); const mode = S.mode;
+    const g = this.g, A = this.app, S = g.settings, bad = role === 'fake', me = g.player(g.me), rest = g.players.filter((p) => p.id !== g.me && (!bad || fakes.includes(p.id))), n = g.players.length, nf = S.mode === 'classic' ? badGuys(S, n) : fakes.length; this.closeAll(); const L = rest.map((p) => p.cos), k = Math.floor(L.length / 2); if (me) L.splice(k, 0, me.cos); A.engine.stage.set('line', L); A.engine.stage.tint.set(bad ? '#ff5b4a' : '#ffcf8f'); if (bad) { (A.engine.stage as any).key.color.set('#ff6a52'); } A.mode = 'stage'; setMusic('off'); sfx.reveal(bad); const c = this.card(); const mode = S.mode;
     c.classList.add('revealRole');
     const title=mode==='classic'?(bad?'You are a counterfeit':'You are a real toy'):
       mode==='boss'?(fakes.length>1?'Stop the '+fakes.length+' giants':'Stop the giant'):combat(mode)?MODES[mode][0]:
