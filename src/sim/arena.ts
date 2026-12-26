@@ -160,7 +160,7 @@ export class Arena {
     if(m==='boss')this.state.power=Math.max(0,1-h.tasksDone/this.work());
   }
   /** Task steps it takes to stop the giants. */
-  private work(){return Math.max(1,Math.min(this.h.tasksTotal,Math.ceil(this.h.tasksTotal*.56*this.h.settings.bossHp)));}
+  private work(){return Math.max(1,Math.min(this.h.tasksTotal,Math.ceil(this.h.tasksTotal*.56*this.h.even.work*this.h.settings.bossHp)));}
   outcome():[Role,string]|null{
     const h=this.h,m=h.settings.mode,a=h.alive(),b=h.map.button;
     if(m==='boss'){

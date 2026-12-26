@@ -68,10 +68,10 @@ export class BotMind {
     for (const p of this.h.active) if (p !== this.me) { this.sus[p.id] = prior + (R() - 0.5) * 0.4; this.heat[p.id] = 0; }
     this.noticed = {}; this.stare = this.itchAt = this.aloneAt = this.hunch = 0; this.itch = ''; this.tailed = {}; for (const id in this.bond) { if (id in this.sus) this.sus[id] += clamp(this.bond[id], -0.4, 0.5); this.bond[id] *= 0.5; }
     BotMind.quiet = 0; this.proof = null; this.piles = []; this.bodySeen = null; this.goal = null; this.path = []; this.queue = []; this.greeted = {}; this.myRooms = []; this.visible = [];
-    this.pauseUntil = this.h.playAt + R() * 1.8; this.planSab = this.h.playAt + 18 + R() * 25; this.coverUntil = 0; this.mine.clear(); this.settled.clear(); this.alibi = null; this.frame = ''; this.shutFor = ''; this.doubted = {}; this.ventWait = 0;
+    this.odd = {}; this.checkAt = this.sweep = 0; this.pauseUntil = this.h.playAt + R() * 1.8; this.planSab = this.h.playAt + 18 + R() * 25; this.coverUntil = 0; this.mine.clear(); this.settled.clear(); this.alibi = null; this.frame = ''; this.shutFor = ''; this.doubted = {}; this.ventWait = 0;
   }
   /** Smoke in the eyes: lose track of everyone until it clears. */
-  blinded() { this.goal = null; this.path = []; this.visible = []; this.pauseUntil = this.h.t + this.h.settings.blind; }
+  blinded() { this.sweep = this.h.t + this.h.settings.blind + 9; this.goal = null; this.path = []; this.visible = []; this.pauseUntil = this.h.t + this.h.settings.blind; }
   private smokeAt = 0;
   /** Prop Hunt: somewhere close enough to reach before the smoke clears, out of the hunter's sight, best beside other furniture. */
   private hideout(foe: P): V2 | null {
@@ -82,6 +82,16 @@ export class BotMind {
       const v = (w.los(foe.x, foe.y, x, y, h.gt, h.doorList()) ? 0 : 6) + dist(x, y, foe.x, foe.y) * 0.5 + (h.map.props.some((q) => dist(q.x, q.y, x, y) < 2.4) ? 2 : 0) + R() * 2; if (v > top) { top = v; best = [x, y]; }
     }
     return best;
+  }
+  private odd: Record<string, [number, number]> = {}; private checkAt = 0; private sweep = 0;
+  /** Prop Hunt: a hunter looks the furniture over. The longer a piece stays in view the more it seems wrong, until they walk up to it. Sometimes it really is furniture. */
+  private sniff() {
+    const h = this.h, me = this.me, t = h.t, idle = this.goal?.k !== 'hunt' && t > this.checkAt && t > me.kc - 3; if (t < h.playAt + h.settings.hideTime) return;
+    for (const p of h.alive()) if (p.role === 'toy' && !p.moving && p.vent < 0) {
+      const d = dist(p.x, p.y, me.x, me.y); if (d > 9 || !h.sees(me, p.x, p.y)) continue; const o = (this.odd[p.id] ||= [0, 0.8 + R() * 5]); o[0] += 0.26 * (1.35 - d / 9) * (0.65 + 0.35 * this.skill * this.persona.sharp) * (t < this.sweep ? 2.6 : 1); // whoever threw that smoke cannot have gone far
+      if (idle && o[0] > o[1]) { this.odd[p.id] = [0, 3 + R() * 7]; this.checkAt = t + 1.2; this.go({ k: 'wander', x: p.x, y: p.y, stay: 0.4 }, ...this.stand(p.x, p.y)); return; }
+    }
+    if (idle && R() < 0.02) { const q = h.map.props.filter((o) => dist(o.x, o.y, me.x, me.y) < 7 && h.sees(me, o.x, o.y)); if (q.length) { const o = pick(q); this.checkAt = t + 4; this.go({ k: 'wander', x: o.x, y: o.y, stay: 0.3 + R() * 0.5 }, ...this.stand(o.x, o.y)); } }
   }
   converted() { this.goal = null; this.path = []; this.pauseUntil = this.h.t + 2.6; }
   private mate(id: string) { return this.me.role === 'fake' && this.h.players.get(id)?.role === 'fake'; }
@@ -124,6 +134,7 @@ export class BotMind {
     const h = this.h, me = this.me, t = h.t; if (me.vent >= 0) { this.visible = []; return; }
     this.visible = h.alive().filter((p) => p !== me && p.vent < 0 && !(h.settings.mode==='prop'&&p.role==='toy'&&!p.moving&&dist(me.x,me.y,p.x,p.y)>1.7) && h.sees(me, p.x, p.y) && (this.noticed[p.id] > t || this.spots(p.x, p.y, h.settings.mode !== 'classic' && me.role === 'fake' && !p.moving)));
     for (const p of this.visible) this.noticed[p.id] = t + (this.busy() ? 0.5 : 1.4);
+    if (h.settings.mode === 'prop' && me.role === 'fake') this.sniff();
     const here = this.room(), last = this.myRooms[this.myRooms.length - 1];
     if (!last || last.room !== here) { this.myRooms.push({ room: here, t }); if (this.myRooms.length > 12) this.myRooms.shift(); }
     for (const p of this.visible) {
@@ -416,7 +427,9 @@ export class BotMind {
       if (this.goal || t < this.pauseUntil) return;
       const last = Object.entries(this.seen).filter(([id, s]) => h.players.get(id)?.alive && h.enemy(me, h.players.get(id)!) && t - s.t < 12 && dist(s.x, s.y, me.x, me.y) > 2).sort((a, b) => b[1].t - a[1].t)[0];
       if (last && this.go({ k: 'wander', x: last[1].x, y: last[1].y, stay: 0.2 }, ...this.stand(last[1].x, last[1].y))) { delete this.seen[last[0]]; return; }
-      const st = pick(h.map.stations); this.go({ k: 'wander', x: st.x, y: st.y, stay: 0.3 }, ...this.stand(st.x, st.y)); return;
+      // clear the rooms in turn: somewhere not looked at lately, and not right across the map
+      const been = (x: number, y: number) => { const n = this.room(x, y); for (let i = this.myRooms.length - 1; i >= 0; i--) if (this.myRooms[i].room === n) return t - this.myRooms[i].t; return 90; };
+      const st = h.map.stations.map((q) => ({ q, v: Math.min(90, been(q.x, q.y)) * 0.5 - dist(q.x, q.y, me.x, me.y) * 0.55 + R() * 16 })).sort((a, b) => b.v - a.v)[0].q; this.go({ k: 'wander', x: st.x, y: st.y, stay: 0.3 }, ...this.stand(st.x, st.y)); return;
     }
     if (me.vent >= 0) { if (t > this.ventAt) { const v = h.map.vents[me.vent]; if (!v.box && R() < 0.5) h.useVent(me, pick(v.links)); h.onMessage(me.id, { k: 'unvent' }); } return; }
     const foe = this.visible.filter((p) => p.role === 'fake').sort((a, b) => dist(a.x, a.y, me.x, me.y) - dist(b.x, b.y, me.x, me.y))[0];

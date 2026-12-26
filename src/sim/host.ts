@@ -8,7 +8,7 @@ import type { MapDef, GameId } from '../maps/types';
 import { dist, shuffle, clamp } from '../core/geom';
 import { cleanCos, COLORS, type Cosmetics } from '../data/items';
 import { MAX_PLAYERS } from '../config';
-import { type Settings, type FromHost, type ToHost, type Phase, type Role, type MyTask, type Sab, type SabKind, type Body, type Meeting, type LobbyPlayer, type Reward, type Snap, type Act, DEFAULTS, cleanSettings, forMode, badGuys, F } from './protocol';
+import { type Settings, type FromHost, type ToHost, type Phase, type Role, type MyTask, type Sab, type SabKind, type Body, type Meeting, type LobbyPlayer, type Reward, type Snap, type Act, DEFAULTS, cleanSettings, forMode, badGuys, evenly, F } from './protocol';
 import { BotMind, botIdentity, TOYS, topic } from './bots';
 import { phrase } from './language'; import { understand, lexicon, type Talk } from './words';
 
@@ -42,7 +42,7 @@ export class Host {
   /** Statistics for the balance simulator. */
   log: string[] = []; onOver?: (win: Role, why: string) => void;
   locked = false;
-  arena = new Arena(this); private hunters = 1;
+  arena = new Arena(this); private hunters = 1; even = { rest: 1, round: 1, work: 1 };
 
   constructor(private out: (id: string, m: FromHost) => void) {}
 
@@ -180,12 +180,13 @@ export class Host {
     this.t0 = this.t; this.sab = null; this.sabCd = this.t + 15; this.doors = {}; this.doorCd = {}; this.bodies = []; this.meeting = null; this.votes = {}; this.seats = {};
     this.quit = false; this.phase = 'intro'; this.playAt = this.t + 6; this.meetAt = this.playAt + s.meetingCd;
     this.arena = new Arena(this);
-    this.roundEnd = this.playAt + grace(s.mode,s.hideTime) + s.roundTime;
+    this.even = evenly(s, (list.length - nf) / nf);
+    this.roundEnd = this.playAt + grace(s.mode,s.hideTime) + Math.round(s.roundTime * this.even.round);
     this.arena.start(list);
     const T = this.map.tasks, common = shuffle(T.filter((t) => t.kind === 'common' && this.taskOk(t.steps))).slice(0, s.common);
     this.tasksTotal = 0; this.tasksDone = 0;
     for (const p of list) {
-      Object.assign(p, { playing: true, alive: true, vent: -1, inspect: 0, cams: false, seat: -1, meetingsLeft: s.meetings, tasksDone: 0, kills: 0, goodVotes: 0, kc: this.playAt + (s.mode === 'classic' ? Math.min(s.killCd, 20) : s.mode==='double'?s.catchCd+1:combat(s.mode)?3:grace(s.mode,s.hideTime)), downUntil: 0, ventUses: s.holes, boxAt: 0, lastMv: this.t, moving: false });
+      Object.assign(p, { playing: true, alive: true, vent: -1, inspect: 0, cams: false, seat: -1, meetingsLeft: s.meetings, tasksDone: 0, kills: 0, goodVotes: 0, kc: this.playAt + (s.mode === 'classic' ? Math.min(s.killCd, 20) * Math.max(1, this.even.rest) : s.mode==='double'?s.catchCd+1:combat(s.mode)?3:grace(s.mode,s.hideTime)), downUntil: 0, ventUses: s.holes, boxAt: 0, lastMv: this.t, moving: false });
       const short = shuffle(T.filter((t) => t.kind === 'short' && this.taskOk(t.steps))).slice(0, s.short), long = shuffle(T.filter((t) => t.kind === 'long')).slice(0, s.long);
       p.tasks = [...common, ...short, ...long].map((t) => ({ id: t.id, step: 0, done: false }));
       if(combat(s.mode)||s.mode==='potato')p.tasks=[];
@@ -284,6 +285,13 @@ export class Host {
 
   // ---------- actions ----------
   enemy(p:P,q:P){return combat(this.settings.mode)?this.arena.state.crew[p.id]!==this.arena.state.crew[q.id]:q.role==='toy';}
+  /** How long a hunter waits after a catch. */
+  rest(): number {
+    const s = this.settings, m = s.mode, base = m === 'classic' ? s.killCd * (this.map.pace || 1) : m === 'infection' ? 3 : s.catchCd;
+    if (combat(m) || m === 'infection' || m === 'potato') return base;
+    if (s.even) return base * this.even.rest;
+    return base * (m === 'recall' ? 1 : 1 + 0.6 * (this.hunters - 1));
+  }
   kill(p: P, id: string, exposure=false): boolean {
     const v = this.players.get(id), s = this.settings;
     const gaze=this.arena.state.watch;
@@ -294,7 +302,7 @@ export class Host {
     if(s.mode==='midnight'&&!this.sees(p,v.x,v.y))return false;
     if(s.mode==='potato'){this.arena.pass(p,v);return true;}
     this.arena.replay.events.push([Math.round(this.gt),p.id,v.id]);
-    p.kills++; p.kc = this.t + (s.mode === 'classic' ? s.killCd * (this.map.pace || 1) : s.mode === 'infection' ? 3 : s.catchCd)*(combat(s.mode)||s.mode==='recall'?1:1+.6*(this.hunters-1));
+    p.kills++; p.kc = this.t + this.rest();
     this.dropSeat(v); v.cams = false; v.inspect = 0; v.vent = -1;
     this.log.push(`${this.gt.toFixed(0)}s ${p.name} broke ${v.name} in ${this.world.roomAt(v.x, v.y)?.name}`);
     if (s.mode === 'recall'||s.mode==='infection') {

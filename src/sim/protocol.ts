@@ -19,6 +19,7 @@ export interface Settings {
   taskBar: 'always' | 'meetings' | 'never'; visualTasks: boolean; common: number; short: number; long: number;
   roundTime: number; hideTime: number; voice: 'off' | 'near' | 'all';
   /** Seconds a hunter, crew or giant rests after breaking a toy, in every mode but Classic. */ catchCd: number;
+  /** Hunters with few toys to catch rest longer and hunters with many rest less, so any group size gets a close game. */ even: boolean;
   /** Hide and seek: trips through mouse holes. */ holes: number;
   /** Infection: seconds close by before the curse jumps, and how close. */ curse: number; spread: number;
   /** Prop Hunt: shape changes each toy gets. The highest value means no limit. */ morphs: number;
@@ -34,17 +35,22 @@ export const DEFAULTS: Settings = {
   speed: 1, toyVision: 1, fakeVision: 1.4, killCd: 30, killRange: 1.9,
   meetings: 1, meetingCd: 15, discuss: 15, vote: 60, anonVotes: false, confirmEject: true,
   taskBar: 'always', visualTasks: true, common: 1, short: 3, long: 1, roundTime: 180, hideTime: 12, voice: 'near',
-  catchCd: 9, holes: 2, curse: 2.4, spread: 2.2, morphs: 10, smokes: 2, blind: 2, stuck: 10, battery: 55, cells: 1, bosses: 1, bossHp: 1, bossSpeed: 1, crews: 2, fuse: 15, passCd: 1.5, hp: 100, loot: 1, storm: 1, blocks: 2, second: true,
+  catchCd: 9, even: true, holes: 2, curse: 2.4, spread: 2.2, morphs: 10, smokes: 2, blind: 2, stuck: 10, battery: 55, cells: 1, bosses: 1, bossHp: 1, bossSpeed: 1, crews: 2, fuse: 15, passCd: 1.5, hp: 100, loot: 1, storm: 1, blocks: 2, second: true,
 };
 /** These belong to the lobby. Everything else belongs to the mode, and changes with it. */
 export const SHARED = ['map', 'mode', 'camera', 'part', 'bots', 'botSkill', 'voice'] as const;
 const PRESET: Record<Mode, Partial<Settings>> = {
-  classic: {}, awake:{catchCd:10,roundTime:180}, hide: { catchCd: 9 }, recall: { catchCd: 14, roundTime: 90 }, infection: { roundTime: 60 }, prop: { catchCd: 13 }, royale: { roundTime: 210 }, potato: {}, double: { catchCd: 7 }, midnight: { catchCd: 8 }, boss: { catchCd: 6 },
+  classic: {}, awake:{catchCd:10,roundTime:180}, hide: { catchCd: 14 }, recall: { catchCd: 15, roundTime: 90 }, infection: { roundTime: 60 }, prop: { catchCd: 6 }, royale: { roundTime: 210 }, potato: {}, double: { catchCd: 7 }, midnight: { catchCd: 6 }, boss: { catchCd: 6 },
 };
 /** The part of the settings that belongs to a mode. */
 export function modeOnly(s: Partial<Settings>): Partial<Settings> { const o: any = { ...s }; for (const k of SHARED) delete o[k]; return o; }
 /** How a mode is meant to be played. */
 export const forMode = (m: Mode, map?: Settings['map']): Partial<Settings> => { const big = m === 'royale' && map && Object.hasOwn(MAPS, map) ? MAPS[map].royale : undefined; return { ...modeOnly(DEFAULTS), ...(Object.hasOwn(PRESET, m) ? PRESET[m] : {}), ...(big ? { roundTime: big.round } : {}) }; };
+/** With "Even teams" on, how much longer hunters rest and rounds last for this many toys per hunter. The numbers in the settings are for five. */
+export function evenly(s: Settings, prey: number): { rest: number; round: number; work: number } {
+  if (!s.even || ['royale', 'double', 'potato', 'infection'].includes(s.mode)) return { rest: 1, round: 1, work: 1 };
+  const q = Math.max(0.2, prey / 5); const big = s.mode === 'classic' || s.mode === 'boss' || s.mode === 'prop'; return { rest: Math.max(s.mode === 'classic' ? 0.6 : 0.35, Math.min(3, q ** (s.mode === 'classic' ? -2.2 : big ? -1.6 : s.mode === 'recall' ? -0.3 : -1))), round: s.mode === 'classic' ? 1 : Math.max(0.7, Math.min(1.45, q ** (s.mode === 'boss' ? 0.6 : 0.35))), work: Math.max(0.75, Math.min(1.35, q ** 0.5)) };
+}
 /** How many hunters, counterfeits or giants really play. A few toys always have to be left to catch. */
 export function badGuys(s: Settings, n: number, bots = n): number { return s.mode === 'boss' ? Math.max(1, Math.min(s.bosses, bots, n - 1)) : Math.max(1, Math.min(s.fakes, Math.floor(s.mode === 'classic' ? (n - 1) / 2 : n / 3))); }
 export const RANGES: Partial<Record<keyof Settings, [number, number, number]>> = {
