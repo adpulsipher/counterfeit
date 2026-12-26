@@ -39,7 +39,7 @@ export const DEFAULTS: Settings = {
 /** These belong to the lobby. Everything else belongs to the mode, and changes with it. */
 export const SHARED = ['map', 'mode', 'camera', 'part', 'bots', 'botSkill', 'voice'] as const;
 const PRESET: Record<Mode, Partial<Settings>> = {
-  classic: {}, hide: { catchCd: 9 }, recall: { catchCd: 14, roundTime: 90 }, infection: { roundTime: 60 }, prop: { catchCd: 13 }, royale: { roundTime: 210 }, potato: {}, double: { catchCd: 7 }, midnight: { catchCd: 8 }, boss: { catchCd: 6 },
+  classic: {}, awake:{catchCd:10,roundTime:180}, hide: { catchCd: 9 }, recall: { catchCd: 14, roundTime: 90 }, infection: { roundTime: 60 }, prop: { catchCd: 13 }, royale: { roundTime: 210 }, potato: {}, double: { catchCd: 7 }, midnight: { catchCd: 8 }, boss: { catchCd: 6 },
 };
 /** The part of the settings that belongs to a mode. */
 export function modeOnly(s: Partial<Settings>): Partial<Settings> { const o: any = { ...s }; for (const k of SHARED) delete o[k]; return o; }
@@ -110,5 +110,5 @@ export type FromHost =
   | { k: 'killed'; by: string; x: number; y: number } | { k: 'fx'; e: 'kill' | 'vent' | 'door' | 'turn' | 'convert' | 'pad' | 'poke' | 'goal' | 'smoke'; x: number; y: number; id?: string; f?: string; n?: number }
   | { k: 'mytasks'; tasks: MyTask[] } | { k: 'meet'; m: Meeting } | { k: 'eject'; out: string | null; fake: boolean; tie: boolean; left: number; votes: Record<string, string[]>; until: number }
   | { k: 'chat'; id: string; text: string; ghost: boolean; t: number } | { k: 'typing'; id: string } | { k: 'claim'; id: string; act: Act } | { k: 'emote'; id: string; e: number; at?: number } | { k: 'sig'; from: string; d: any }
-  | { k: 'over'; replay?:Replay; win: Role; why: string; roles: Record<string, Role>; reward: Reward; stats: Record<string, { tasks: number; kills: number; place?: number }> } | { k: 'pong'; n: number; t: number } | { k: 'note'; text: string };
+  | { k: 'over'; replay?:Replay; win: Role; why: string; roles: Record<string, Role>; reward: Reward; stats: Record<string, { tasks: number; kills: number; hits?:number; broken?:number; storms?:number; place?: number }> } | { k: 'pong'; n: number; t: number } | { k: 'note'; text: string };
 export const EMOTES = ['👋', '👍', '👎', '❗', '❓', '😂', '😱', '💤'];

@@ -1,3 +1,4 @@
+import {applyHistory} from '../data/scars';
 import * as T from 'three';
 import type { App } from '../ui/app';
 import { h,fill,toast } from '../ui/dom';
@@ -54,7 +55,8 @@ export function openFactory(app:App,initial:Tab='Mine'){
   };
   function preview(){
     toy?.dispose();
-    toy=new Toy({...profile.cos,toy:'robot',build:pack(d),hat:'none',face:'classic',pal:'none',aura:'none'},true);
+    const look={...profile.cos,toy:'robot',build:pack(d),hat:'none',face:'classic',pal:'none',aura:'none'};
+    applyHistory(look,profile.history);toy=new Toy(look,true);
   }
   // Painting can change the toy many times a second, so rebuild it at most ten times a second.
   let stale=false,builtAt=-1;

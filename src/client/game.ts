@@ -25,7 +25,10 @@ export const POKE: Record<string, [string, string]> = { bear: ['Hug the bear', '
 let lobbyWorld: World | null = null; const worlds = new Map<string, World>(); const getWorld = (d: MapDef) => { let w = worlds.get(d.id); if (!w) worlds.set(d.id, (w = new World(d))); return w; };
 
 /** This player's view of the game: predicts their own movement, smooths everyone else, and works out what they can do. */
+import {Pickup} from '../render/pickup';
+import {carried,watching} from '../sim/awake';
 export class Game {
+  private pickup=new Pickup();
   private spectacle = new Spectacle(this); /** Toy Royale's own rules, while a round of it is on. */ br?: RoyaleView;
   me = ''; players: LobbyPlayer[] = []; settings: Settings = { ...DEFAULTS }; phase: Phase = 'lobby'; role: Role = 'toy'; fakes: string[] = []; tasks: MyTask[] = []; dead = false; inGame = false; world!: World; map!: MapDef;
   st: StateMsg | null = null; meeting: Meeting | null = null; t0 = 0; playAt = 0; x = 0; y = 2; a = Math.PI / 2; kc = 0; private kcAt = 0; vent = -1; seat = -1; cams = false; busy = false; inspectT = 0;
@@ -56,7 +59,7 @@ export class Game {
   toLobby() {
     this.inGame = false; this.dead = false; this.st = null; this.meeting = null; this.fakes = []; this.role = 'toy'; this.tasks = []; this.vent = this.seat = -1; this.cams = false; this.busy = false; this.phase = 'lobby'; this.world = lobbyWorld ||= new World(LOBBY); this.map = LOBBY; this.e.loadMap(this.world); this.clearEnts(); this.setView(profile.prefs.view); this.setMarks();
   }
-  private clearEnts() { this.br?.dispose(); this.br = undefined; this.spectacle.reset(); for (const e of this.ents.values()) this.dropEnt(e); this.ents.clear(); for (const b of this.bodies.values()) { b.userData.dispose?.(); b.removeFromParent(); } this.bodies.clear(); }
+  private clearEnts() { this.pickup.clear(); this.br?.dispose(); this.br = undefined; this.spectacle.reset(); for (const e of this.ents.values()) this.dropEnt(e); this.ents.clear(); for (const b of this.bodies.values()) { b.userData.dispose?.(); b.removeFromParent(); } this.bodies.clear(); }
   private dropEnt(e: Ent) { e.toy.dispose(); e.label.remove(); e.bub.remove(); }
   showLabels(on: boolean) { this.labels.style.display = on ? '' : 'none'; }
   dispose() { this.clearEnts(); this.labels.remove(); for (const m of this.marks) m.removeFromParent(); }
@@ -164,13 +167,15 @@ export class Game {
   }
   frame(dt: number) {
     this.near = -1; if (!this.inGame) { let m = 1.75; LOBBY.props.forEach((p, i) => { const d = dist(p.x, p.y, this.x, this.y); if (d < m) { m = d; this.near = i; } }); }
-    const now = this.now, gt = this.gt, W = this.world, first = this.first; const canMove = (this.phase === 'play' || this.phase === 'lobby') && this.vent < 0 && this.seat < 0 && !this.frozen && !this.stuckFor && !this.cams && !(this.phase === 'lobby' && this.inGame); let sp = 0;
+    const now = this.now, gt = this.gt, W = this.world, first = this.first; const watch=this.st?.arena?.watch;
+    this.pickup.begin();
+    const canMove = !carried(watch,this.me,now)&&(this.phase === 'play' || this.phase === 'lobby') && this.vent < 0 && this.seat < 0 && !this.frozen && !this.stuckFor && !this.cams && !(this.phase === 'lobby' && this.inGame); let sp = 0;
     let me = this.ent(this.me); const down = !!(me && me.f & F.DOWN);
     const br = this.br, air = !!br?.air; br?.control(dt);
     if (canMove && !down) {
       let [dx, dy] = this.busy ? [0, 0] : this.input.dir(first); if (br && !this.dead) [dx, dy] = br.dir(dx, dy); let v = BASE_SPEED * (this.inGame ? this.settings.speed : 1); if (this.inGame && this.settings.mode !== 'classic' && this.role === 'fake') v *= br && !this.dead ? br.pace() : this.settings.mode === 'recall' ? 1 : (this.st?.end || 1e9) - now < 40 ? 1.14 : 1.03; v *= this.dead ? 1.25 : this.inGame && !air ? W.drag(this.x, this.y, gt) : 1; 
       // It takes a moment to get going and a moment to stop, but never goes faster than it is allowed to.
-      { const tx = dx * v, ty = dy * v, k = br?.dashing ? 1 : 1 - Math.exp(-dt * (tx || ty ? 22 : 26)); this.vx += (tx - this.vx) * k; this.vy += (ty - this.vy) * k; const l = Math.hypot(this.vx, this.vy), top = l > v ? v / l : l < 0.08 && !tx && !ty ? 0 : 1; this.vx *= top; this.vy *= top; sp = l * top; }
+      { const tx = dx * v, ty = dy * v, k = br?.dashing||watch&&now>=watch.enter&&now<watch.leave&&!dx&&!dy ? 1 : 1 - Math.exp(-dt * (tx || ty ? 22 : 26)); this.vx += (tx - this.vx) * k; this.vy += (ty - this.vy) * k; const l = Math.hypot(this.vx, this.vy), top = l > v ? v / l : l < 0.08 && !tx && !ty ? 0 : 1; this.vx *= top; this.vy *= top; sp = l * top; }
       if (br?.aiming && !first && br.gun) this.a = br.face(this.a, dt); else if ((dx || dy) && !first) this.a = angLerp(this.a, Math.atan2(dy, dx), 1 - Math.exp(-dt * 13)); let mx = this.vx * dt, my = this.vy * dt; const ox = this.x, oy = this.y;
       if (this.dead || air) { this.x = clamp(this.x + mx, W.minX, W.maxX); this.y = clamp(this.y + my, W.minY, W.maxY); } else { const [fx, fy] = this.inGame ? W.drift(this.x, this.y, gt) : [0, 0]; mx += fx * dt; my += fy * dt; if (mx || my || W.def.train || W.def.gear) [this.x, this.y] = W.move(this.x, this.y, mx, my, gt, this.doors); if (br) [this.x, this.y] = br.solid(W, this.x, this.y, gt); if (!this.inGame) { const d = Math.hypot(this.x, this.y); if (d > 6.35) { this.x *= 6.35 / d; this.y *= 6.35 / d; } } }
       if (dt > 0) sp = Math.min(sp, Math.hypot(this.x - ox, this.y - oy) / dt + 0.6); // up against a wall the feet slow down too
@@ -188,7 +193,8 @@ export class Game {
       const fly = !!br && (mine ? air : !!(e.f & F.AIR)); let h = W.lift(e.x,e.y,gt) + (br ? br.up(e.id, fly, dt) : 0); if (e.seat >= 0 && W.def.train) { const q = W.seatPos(e.seat, gt); e.x = q.x; e.y = q.y; if (!mine) e.a = q.a; h = 0.42; spd = 0; } e.sp += (spd - e.sp) * Math.min(1, dt * 12); const ghost = !!(e.f & F.GHOST) && this.inGame, hidden = !!(e.f & F.VENT) && !(mine || this.role === 'fake' || this.dead) || (ghost && !this.dead) || (!mine && !e.buf.length);
       e.vis = !hidden && (mine || this.sees(e.x, e.y)); e.fade += ((e.vis ? 1 : 0) - e.fade) * Math.min(1, dt * 14); const show = e.fade > 0.05 && !hidden && !(mine && first && !this.cams), T = e.toy; T.root.visible = show; if (T.pal) T.pal.visible = show && !ghost && e.seat < 0 && !(e.f & F.VENT); if (this.cams && !hidden) { T.root.visible = !(e.f & F.VENT) && !ghost; }
       if (this.settings.mode === 'prop' && this.inGame) { const still = this.spectacle.shaped(e.id, e.sp, ghost); e.low = still ? Math.min(1, e.low + dt * 12) : Math.max(0, e.low - dt * 6); if (still && !mine) e.low = 1; h += (W.ground(e.x, e.y) - W.lift(e.x, e.y, gt)) * e.low; } else e.low = 0; // an object does not bob about
-      T.setGhost(ghost); br?.dress(e.id, T, fly, ghost); T.root.position.set(e.x, h - (e.f & F.VENT ? 0.75 : 0), e.y); T.update(dt, fly ? 0 : e.sp, e.a); if (mine && T.steps !== this.steps) { this.steps = T.steps; if (sp > 0.3 && !this.dead && !air) W.wet(e.x, e.y) > 0.1 ? sfx.wade(0.7) : sfx.step(0.62); } T.followPal(dt, e.x, e.y, e.a); if (e.down > 0 || e.f & F.DOWN) { e.down -= dt; T.root.rotation.z = 1.35; T.root.position.y = 0.35; } else T.root.rotation.z = 0; if (e.fade < 0.98) T.root.scale.setScalar(0.6 + 0.4 * e.fade); else T.root.scale.setScalar(1);
+      if(watch&&carried(watch,e.id,now))h+=this.pickup.lift(this.e.scene,e.id,e.x,h,e.y,watch,now,show||mine);
+      T.setGhost(ghost); br?.dress(e.id, T, fly, ghost); T.root.position.set(e.x, h - (e.f & F.VENT ? 0.75 : 0), e.y); if(!watch||!watching(watch,now)||ghost||e.sp>.25)T.update(dt, fly ? 0 : e.sp, e.a); if (mine && T.steps !== this.steps) { this.steps = T.steps; if (sp > 0.3 && !this.dead && !air) W.wet(e.x, e.y) > 0.1 ? sfx.wade(0.7) : sfx.step(0.62); } T.followPal(dt, e.x, e.y, e.a); if (e.down > 0 || e.f & F.DOWN) { e.down -= dt; T.root.rotation.z = 1.35; T.root.position.y = 0.35; } else T.root.rotation.z = 0; if (e.fade < 0.98) T.root.scale.setScalar(0.6 + 0.4 * e.fade); else T.root.scale.setScalar(1);
       if (show && e.vis && !ghost && e.sp > 0.6 && e.seat < 0 && !fly) { e.step += e.sp * dt; if (e.step > 0.46) { e.step = 0; if (W.wet(e.x, e.y) > 0.1) this.e.fx.splash(e.x - Math.cos(e.a) * 0.1, h + 0.13, e.y - Math.sin(e.a) * 0.1); const p = this.player(e.id); if (p && p.cos.trail !== 'none' && !(mine && first)) this.e.fx.trail(p.cos.trail, e.x, e.y, e.a, COLORS[p.cos.color].hex, e.stepN); e.stepN++; } }
       if (e.f & F.INSPECT && e.vis && Math.random() < dt * 9) this.e.fx.add('star', e.x + (Math.random() - 0.5) * 1.6, 0.3, e.y + (Math.random() - 0.5) * 1.6, '#9dff8a', { vy: 1.7, max: 1.1, s: 0.32, vr: 2 });
       if (this.inGame && this.settings.mode !== 'classic' && this.role === 'toy' && !this.dead && this.fakes.includes(e.id)) near = Math.min(near, dist(e.x, e.y, this.x, this.y));

@@ -101,6 +101,7 @@ export class BotMind {
     if (h.phase !== 'play' || !me.playing) return;
     if (t >= this.lookAt) { this.lookAt = t + 0.22 + R() * 0.08; if (me.alive) this.look(); }
     if (me.downUntil > t) { me.moving = false; return; }
+    if(h.arena.watch?.botPause(me)){me.moving=false;return;}
     if (h.arena.stuck(me)) { me.moving = false; this.goal = null; this.path = []; [me.x, me.y] = h.world.move(me.x, me.y, 0, 0, h.gt, h.doorList()); return; }
     if (h.settings.mode !== 'classic') this.thinkChase(); else if (!me.alive) this.thinkGhost(); else if (me.role === 'fake') this.thinkFake(); else this.thinkToy();
     this.act(dt);

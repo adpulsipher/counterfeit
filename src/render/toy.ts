@@ -1,4 +1,5 @@
 import { featured } from '../data/series';
+import {weather} from './scars';
 import { assemble } from '../factory/model';
 import { unpack } from '../factory/design';
 import { animateLegend } from './legendary';
@@ -154,6 +155,7 @@ export class Toy {
   dance(index:number,elapsed:number){this.flair.dance(index,elapsed,this.b);}
   react(event:Reaction){this.flair.react(event);}
   stagePet(){this.flair.animatePet(0,0,true);}
+  private aged?:THREE.MeshStandardMaterial;
   private custom?:ReturnType<typeof assemble>;
   private hat?: THREE.Mesh; private design?:ReturnType<typeof unpack>;
   private get stride(){return GAIT[this.design?['captain','luna','robot','fox'][this.design.gait]:this.kit.id];}
@@ -166,12 +168,16 @@ export class Toy {
     const eyeInv = {} as Record<string, THREE.Matrix4>; for (const e of k.eyes) { const o = new THREE.Object3D(); o.position.set(e.p[0] - J.head[0], e.p[1] - J.head[1], e.p[2] - J.head[2]); o.rotation.y = e.turn; o.scale.z = e.flat; B.head.add(o); const m = new THREE.Matrix4().compose(new THREE.Vector3(...e.p), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, e.turn, 0)), new THREE.Vector3(1, 1, e.flat)).invert(); for (const n of [`eye${e.s}`, `lid${e.s}`] as BoneName[]) { B[n] = new THREE.Bone(); B[n].rotation.order = n[0] === 'l' ? 'ZXY' : 'YXZ'; o.add(B[n]); eyeInv[n] = m; } }
     for (const n of BONES) { if (!B[n]) { B[n] = new THREE.Bone(); B.body.add(B[n]); } inv.push(eyeInv[n] || new THREE.Matrix4().makeTranslation(...((rest[n] || new THREE.Vector3()).clone().negate().toArray() as [number, number, number]))); }
     this.skel = new THREE.Skeleton(BONES.map((n) => B[n]), inv); const skin = (g: THREE.BufferGeometry, m: THREE.Material) => { const q = new THREE.SkinnedMesh(g, m); q.bind(this.skel, new THREE.Matrix4()); q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.6); this.inner.add(q); return q; };
-    const bm = bodyMat(fin, eye, { flat, broken }); this.mats.push(bm); this.body = skin(hat ? G.bare : G.full, bm); const fg = matQuality() || flat ? furGeo(k, lod, flat ? 14 : matQuality() > 1 ? 8 : 4) : null; if (fg) { const m = bodyMat(fin, eye, { flat, broken, fur: true }); this.mats.push(m); this.fur = skin(fg, m); }
+    const bm = weather(bodyMat(fin, eye, { flat, broken }),cos.scars,J.head[1]); this.mats.push(bm); this.body = skin(hat ? G.bare : G.full, bm); const fg = matQuality() || flat ? furGeo(k, lod, flat ? 14 : matQuality() > 1 ? 8 : 4) : null; if (fg) { const m = weather(bodyMat(fin, eye, { flat, broken, fur: true }),cos.scars,J.head[1]); this.mats.push(m); this.fur = skin(fg, m); }
     const put = (g: THREE.BufferGeometry, m: THREE.Material, par: BoneName) => { const q = new THREE.Mesh(g, m); B[par].add(q); this.extra.push(q); return q; }, onHead = (g: THREE.BufferGeometry, m: THREE.Material) => { const q = put(g, m, 'head'); q.position.set(-J.head[0], -J.head[1], -J.head[2]); return q; };
     this.design=cos.toy==='robot'?unpack(cos.build):undefined;
     if(this.design){
       this.body.visible=false;
-      this.custom=assemble(this.design,(geo,bone)=>{const q=put(geo.build(),tm,bone);q.userData.legend=true;return q},!!hat,hex);
+      if(cos.scars){
+        this.aged=weather(patch(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6}),{mat:true,flat}),cos.scars,1.25,false);
+        this.mats.push(this.aged);
+      }
+      this.custom=assemble(this.design,(geo,bone)=>{const q=put(geo.build(),this.aged??tm,bone);q.userData.legend=true;return q},!!hat,hex);
     }
     this.legend = animateLegend(k.id, B.tail, (g, bone) => put(g.build(), tm, bone), !!hat);
     this.key = put(keyGeo(cos.key), tm, 'body'); this.key.position.set(k.key[0], k.key[1], k.key[2]); this.key.scale.setScalar(k.key[3] * 0.86); if (hat) { const q = (this.hat = put(hat, tm, 'head')); q.position.set(k.hat[0] - J.head[0], k.hat[1] - J.head[1], k.hat[2] - J.head[2]); q.scale.setScalar(k.hat[3]); q.rotation.x = k.hat[4]; }
@@ -182,9 +188,9 @@ export class Toy {
     this.flair.pivot.add(this.inner); this.pose(0, 0);this.flair.tick(0,this.phase,0,false);
   }
   setGhost(on: boolean) {
-    if (on === this.ghost) return; this.ghost = on; const fin = finish(this.cos.finish, this.cos.color), eye = { iris: this.kit.eyes[0].iris, ...FACES[this.cos.face]?.eye }; const old = this.body.material as THREE.Material; this.body.material = bodyMat(fin, eye, { flat: this.flat, ghost: on ? 'y' : undefined }); this.mats = this.mats.filter((m) => m !== old); old.dispose(); this.mats.push(this.body.material);
+    if (on === this.ghost) return; this.ghost = on; const fin = finish(this.cos.finish, this.cos.color), eye = { iris: this.kit.eyes[0].iris, ...FACES[this.cos.face]?.eye }; const old = this.body.material as THREE.Material; this.body.material = weather(bodyMat(fin, eye, { flat: this.flat, ghost: on ? 'y' : undefined }),this.cos.scars,this.kit.joints.head[1]); this.mats = this.mats.filter((m) => m !== old); old.dispose(); this.mats.push(this.body.material);
     if (on && !this.pre) { preM ||= new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 }); this.pre = new THREE.SkinnedMesh(this.body.geometry, preM); this.pre.bind(this.skel, new THREE.Matrix4()); this.pre.boundingSphere = this.body.boundingSphere; this.pre.renderOrder = 2; this.inner.add(this.pre); }
-    if (this.pre) this.pre.visible = on&&!this.custom; this.body.renderOrder = on ? 3 : 0; if (this.fur) this.fur.visible = !on; if (this.blob) this.blob.visible = !on; const tm = toyMat(this.flat), gm = ghostMat(this.flat); for (const q of this.extra) { if (on && q.material === tm) { q.material = gm; q.renderOrder = 3; } else if (!on && q.material === gm) { q.material = tm; q.renderOrder = 0; } }
+    if (this.pre) this.pre.visible = on&&!this.custom; this.body.renderOrder = on ? 3 : 0; if (this.fur) this.fur.visible = !on; if (this.blob) this.blob.visible = !on; const tm = toyMat(this.flat), gm = ghostMat(this.flat); for (const q of this.extra) { if (on && (q.material === tm||q.material===this.aged)) { q.material = gm; q.renderOrder = 3; } else if (!on && q.material === gm) { q.material = q.userData.legend&&this.aged?this.aged:tm; q.renderOrder = 0; } }
   }
   shadows(on: boolean) { this.body.castShadow = on; for (const m of this.extra) m.castShadow = on; if (this.pal) this.pal.castShadow = on; return this; }
   /** Counts footfalls, so that a sound can land with the foot. */

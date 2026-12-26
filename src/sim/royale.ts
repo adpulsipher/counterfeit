@@ -151,22 +151,28 @@ export class Royale {
   /** Up close, Break finishes a toy in one go. Armour takes the first one. */
   smash(p: P, v: P): boolean {
     const h = this.h, a = this.pack(p), b = this.pack(v); if (a.air || b.air || h.t < p.kc || dist(p.x, p.y, v.x, v.y) > REACH * 1.35 + 0.4 || !h.world.los(p.x, p.y, v.x, v.y, h.gt) || this.blocked(p.x, p.y, v.x, v.y)) return false; p.kc = h.t + BREAK_CD; a.heal = null; a.dirty = true;
-    if (b.ar > 0) { b.ar = 0; b.dirty = true; b.by = p; b.byAt = h.t; b.hurtAt = h.t; this.all({ e: 'crack', id: v.id, x: +v.x.toFixed(2), y: +v.y.toFixed(2) }); this.to(v, { e: 'hurt', n: 0, x: p.x, y: p.y, how: 'break', ar: true }); this.bots.get(v)?.hit(p); this.tally.crack = (this.tally.crack || 0) + 1; return true; }
+    if (b.ar > 0) { h.arena.damage(v).hits++; b.ar = 0; b.dirty = true; b.by = p; b.byAt = h.t; b.hurtAt = h.t; this.all({ e: 'crack', id: v.id, x: +v.x.toFixed(2), y: +v.y.toFixed(2) }); this.to(v, { e: 'hurt', n: 0, x: p.x, y: p.y, how: 'break', ar: true }); this.bots.get(v)?.hit(p); this.tally.crack = (this.tally.crack || 0) + 1; return true; }
     this.out(v, p, 'break'); return true;
   }
   /** Is there a block wall between two points? */
   blocked(ax: number, ay: number, bx: number, by: number) { return this.walls.some((q) => cross(ax, ay, bx, by, ...wallEnds(q)) >= 0); }
 
   // ---------- getting hurt ----------
+  private exposed=new Set<P>();
   private wound(v: P, n: number, by: P | null, how: How, x: number, y: number) {
-    const k = this.pack(v), t = this.h.t; if (!v.alive || k.air || n <= 0) return; const plate = how === 'storm' ? 0 : Math.min(k.ar, n), ar = plate > 0; k.ar -= plate; k.hp -= n - plate; k.dirty = true; k.hurtAt = t; if (by && by !== v) { k.by = by; k.byAt = t; this.bots.get(v)?.hit(by); }
+    const k = this.pack(v), t = this.h.t; if (!v.alive || k.air || n <= 0) return; const plate = how === 'storm' ? 0 : Math.min(k.ar, n), ar = plate > 0; k.ar -= plate; k.hp -= n - plate; k.dirty = true; k.hurtAt = t;
+    const wear=this.h.arena.damage(v);
+    if(how!=='storm')wear.hits++;
+    else if(k.hp>0)this.exposed.add(v);
+    if (by && by !== v) { k.by = by; k.byAt = t; this.bots.get(v)?.hit(by); }
     const ko = k.hp <= 0; this.to(v, { e: 'hurt', n: Math.round(n), x: +x.toFixed(1), y: +y.toFixed(1), how, ar }); if (by && by !== v) this.to(by, { e: 'hit', id: v.id, x: +v.x.toFixed(2), y: +v.y.toFixed(2), n: Math.round(n), ar, ko });
     if (ko) this.out(v, by && by !== v ? by : k.by && t - k.byAt < 8 ? k.by : null, how);
   }
   private out(v: P, by: P | null, how: How) {
+    this.exposed.delete(v);
     const h = this.h, k = this.pack(v); if (!v.alive) return; const again = this.spare(k); k.place = h.alive().length; if (k.place <= 1 && !again) { k.hp = 1; k.place = 0; return; } // the last toy standing cannot fall
     const l: Omit<Loot, 'i' | 'x' | 'y'>[] = k.guns.filter((g) => g && g.r > 0).map((g) => ({ k: 'gun', g: g!.g, r: g!.r, m: g!.m })); for (const a in k.ammo) if (k.ammo[a as AmmoId] > 0) l.push({ k: 'ammo', a: a as AmmoId, n: k.ammo[a as AmmoId] }); if (k.kits) l.push({ k: 'kit', n: k.kits }); if (k.blocks) l.push({ k: 'block', n: k.blocks });
-    k.guns = k.guns.map(() => null); k.rl = k.heal = null; if (!again) h.fall(v, by, how === 'break'); else { if (by) by.kills++; h.arena.replay.events.push([Math.round(h.gt), by?.id || v.id, v.id]); h.all({ k: 'fx', e: 'kill', x: v.x, y: v.y, id: v.id, f: how === 'break' ? by?.cos.finisher : undefined }); } if (l.length) this.all({ e: 'add', loot: this.around(v.x, v.y, l) }); this.all({ e: 'out', id: v.id, by: by?.id || '', how, left: h.alive().length, back: again }); if (again) { Object.assign(k, { spare: false, air: true, land: h.t + REGLIDE, hp: h.settings.hp, ar: 0, kits: 0, blocks: h.settings.blocks, cur: 0, ammo: { darts: 0, corks: 0, marbles: 0, rockets: 0 }, hist: [], by: null, place: 0, dirty: true }); h.dropSeat(v); v.vent = -1; this.bots.get(v)?.again(); this.tally.spring = (this.tally.spring || 0) + 1; } this.tally['out ' + how] = (this.tally['out ' + how] || 0) + 1;
+    k.guns = k.guns.map(() => null); k.rl = k.heal = null; if (!again) h.fall(v, by, how === 'break'); else { if (by) by.kills++; h.arena.replay.events.push([Math.round(h.gt), by?.id || v.id, v.id]); h.all({ k: 'fx', e: 'kill', x: v.x, y: v.y, id: v.id, f: how === 'break' ? by?.cos.finisher : undefined }); } if (l.length) this.all({ e: 'add', loot: this.around(v.x, v.y, l) }); this.all({ e: 'out', id: v.id, by: by?.id || '', how, left: h.alive().length, back: again }); if (again) { h.arena.damage(v).broken++; Object.assign(k, { spare: false, air: true, land: h.t + REGLIDE, hp: h.settings.hp, ar: 0, kits: 0, blocks: h.settings.blocks, cur: 0, ammo: { darts: 0, corks: 0, marbles: 0, rockets: 0 }, hist: [], by: null, place: 0, dirty: true }); h.dropSeat(v); v.vent = -1; this.bots.get(v)?.again(); this.tally.spring = (this.tally.spring || 0) + 1; } this.tally['out ' + how] = (this.tally['out ' + how] || 0) + 1;
   }
   /** Where a toy was a moment ago, so people hit what they saw on their own screen. */
   private was(p: P, lag: number): [number, number] { if (lag <= 0) return [p.x, p.y]; const H = this.pack(p).hist, t = this.h.t - lag; for (let i = H.length - 1; i > 0; i--) if (H[i - 1][0] <= t) { const a = H[i - 1], b = H[i], k = clamp((t - a[0]) / Math.max(0.001, b[0] - a[0]), 0, 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; } return [p.x, p.y]; }
@@ -206,6 +212,9 @@ export class Royale {
       if (p.vent < 0) for (const l of this.loot.values()) if (Math.abs(l.x - p.x) < 1.15 && Math.abs(l.y - p.y) < 1.15 && this.wants(p, l)) this.take(p, l);
     }
     for (const [c, at] of this.refill) if (t >= at) { this.refill.delete(c); c.open = false; this.all({ e: 'refill', i: c.i }); }
+    for(const p of this.exposed)if(p.alive&&this.safe(p.x,p.y)){
+      h.arena.damage(p).storms=1;this.exposed.delete(p);
+    }
     this.fly(dt); for (const q of [...this.walls]) if (t > (this.wallEnd.get(q.i) ?? 0)) this.drop(q);
     if (t >= this.stormAt && t > this.landBy) { this.stormAt = t + 1; const z = zoneAt(this.zone, t); for (const p of h.alive().sort((a, b) => dist(b.x, b.y, z.x, z.y) - dist(a.x, a.y, z.x, z.y))) if (dist(p.x, p.y, z.x, z.y) > z.r) this.wound(p, this.zone.dps, null, 'storm', z.x, z.y); }
     for (const [p, k] of this.packs) { const g = this.held(p); if (g !== k.shown) { k.shown = g; this.all({ e: 'hold', id: p.id, g }); } if (k.dirty) this.sendKit(p); }

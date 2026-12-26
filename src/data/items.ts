@@ -197,12 +197,14 @@ export const COLORS: { name: string; hex: string; alt?: string[] }[] = [
   { name: 'Mint', hex: '#8fe3c0' }, { name: 'Plum', hex: '#7a2d5a', alt: ['maroon'] },
 ];
 import { unpack } from '../factory/design';
-export interface Cosmetics { build?:string; color: number; toy: string; hat: string; face: string; finish: string; key: string; pal: string; trail: string; brk: string; aura: string; finisher: string }
+import {scars,type Scars} from './scars';
+export interface Cosmetics { scars?:Scars; build?:string; color: number; toy: string; hat: string; face: string; finish: string; key: string; pal: string; trail: string; brk: string; aura: string; finisher: string }
 export const DEFAULT_COS: Cosmetics = { color: 0, toy: 'captain', hat: 'none', face: 'classic', finish: 'plastic', key: 'brass', pal: 'none', trail: 'none', brk: 'springs', aura: 'none', finisher: 'none' };
 export function cleanCos(c: any): Cosmetics {
   const o: any = { ...DEFAULT_COS };
   o.color = Number.isInteger(c?.color) && c.color >= 0 && c.color < COLORS.length ? c.color : 0;
   for (const s of SLOTS) if (typeof c?.[s.id] === 'string' && ITEM[itemKey(s.id, c[s.id])]) o[s.id] = c[s.id];
+  o.scars=scars(c?.scars);
   if(o.toy==='robot'&&unpack(c?.build))o.build=c.build;
   return o;
 }

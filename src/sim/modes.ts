@@ -3,6 +3,7 @@ import type { MapDef } from '../maps/types';
 
 export const MODES = {
   classic: ['Classic','Do tasks, find the counterfeits, vote them out.'],
+  awake: ['The Human Is Awake','Survive until morning or catch every toy. When the eyes open, both sides must freeze. Tasks shorten the night.'],
   hide: ['Hide and seek','Survive until morning. Finish tasks to shorten the night.'],
   recall: ['Recall','Every toy that gets caught joins the hunters.'],
   infection: ['Infection','Infected toys spread a short-range curse. Break contact before it takes hold.'],
@@ -17,7 +18,7 @@ export type Mode=keyof typeof MODES;
 export const combat=(m:Mode)=>m==='double'||m==='royale';
 export const grace=(m:Mode,n:number)=>combat(m)||m==='potato'?0:n;
 export const dances=['Backflip','Breakdance','Moonwalk','Malfunction','Play dead','Confetti','Cry','In sync'];
-export interface ArenaState { fuse:number; holder:string; power:number; crew:Record<string,number>;
+export interface ArenaState { watch?:import("./awake").Watch; fuse:number; holder:string; power:number; crew:Record<string,number>;
   /** Midnight: charge from 0 to 1, when it was measured, and whether the flashlight is on. */
   bat?:Record<string,[number,number,number]>; cells?:[number,number][];
   /** Prop Hunt: which piece of furniture each toy turns into. */

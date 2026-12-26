@@ -2,11 +2,18 @@ import type { Host, P } from './host';
 import { CREWS, SMOKE_REACH, beam, charge, combat, shapes, type ArenaState, type Replay } from './modes';
 import { dist } from '../core/geom';
 import { RANGES, badGuys, type Role } from './protocol';
+import {NightWatch} from './awake';
 import { Royale } from './royale';
 
 export class Arena {
   state:ArenaState={holder:'',fuse:0,power:1,crew:{}};
   br?:Royale;
+  watch?:NightWatch;
+  wear=new Map<P,{hits:number;broken:number;storms:number}>();
+  damage(p:P){
+    if(!this.wear.has(p))this.wear.set(p,{hits:0,broken:0,storms:0});
+    return this.wear.get(p)!;
+  }
   replay:Replay={ids:[],frames:[],events:[]};
   private morphed=new Map<string,number>();
   private exposure=new Map<P,number>();
@@ -26,6 +33,7 @@ export class Arena {
       this.state.fuse=h.playAt+h.settings.fuse;
       players.forEach((p,i)=>p.role=i?'toy':'fake');
     }
+    if(m==='awake'){this.watch=new NightWatch(h);this.state.watch=this.watch.state;}
     if(m==='royale')this.br=new Royale(h,players);
     if(m==='midnight'){
       this.state.bat=Object.fromEntries(players.map(p=>[p.id,[1,h.playAt,1]]));
@@ -64,6 +72,7 @@ export class Arena {
   alt(p:P){
     const h=this.h,b=this.state.bat?.[p.id],s=this.state.shape;
     if(!p.alive)return;
+    if(this.watch)return this.watch.distract(p);
     if(b){this.state.bat![p.id]=[+this.charge(p).toFixed(3),+h.t.toFixed(2),b[2]?0:1];h.stateDirty=true;}
     else if(s&&p.role==='toy'){
       if(this.stuck(p))return;
@@ -74,6 +83,7 @@ export class Arena {
   rename(from:string,to:string){
     this.replay.ids=this.replay.ids.map(id=>id===from?to:id);
     if(this.state.holder===from)this.state.holder=to;
+    const held=this.state.watch?.held;if(held?.[from]){held[to]=held[from];delete held[from];}
     this.br?.rename(from,to);
     for(const m of [this.state.bat,this.state.shape,this.state.smoke,this.state.blind] as (Record<string,any>|undefined)[])if(m&&Object.hasOwn(m,from)){m[to]=m[from];delete m[from];}
     if(Object.hasOwn(this.state.crew,from)){this.state.crew[to]=this.state.crew[from];delete this.state.crew[from];}
@@ -130,6 +140,7 @@ export class Arena {
         if(left.length)this.holder(left[Math.floor(Math.random()*left.length)]);
       }
     }
+    this.watch?.tick();
     this.br?.tick(dt);
     if(m==='prop')for(const p of a)if(this.stuck(p))p.moving=false;
     if(m==='infection'&&h.t>=h.playAt+h.settings.hideTime){

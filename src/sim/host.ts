@@ -1,3 +1,4 @@
+import {watching} from './awake';
 import { LOBBY } from '../maps/lobby';
 import { Arena } from './arena';
 import { combat, grace, lit } from './modes';
@@ -174,7 +175,7 @@ export class Host {
     const nf = (this.hunters = badGuys(s, list.length, list.filter((p) => p.bot).length));
     shuffle(list);
     const solo = list.filter((p) => !p.bot); // choosing a side is only fair when the rest are bots
-    if (solo.length === 1 && s.part !== 'any' && ['classic', 'hide', 'recall', 'infection', 'prop', 'midnight'].includes(s.mode)) { list.splice(list.indexOf(solo[0]), 1); if (s.part === 'fake') list.unshift(solo[0]); else list.push(solo[0]); }
+    if (solo.length === 1 && s.part !== 'any' && ['classic', 'awake', 'hide', 'recall', 'infection', 'prop', 'midnight'].includes(s.mode)) { list.splice(list.indexOf(solo[0]), 1); if (s.part === 'fake') list.unshift(solo[0]); else list.push(solo[0]); }
     list.forEach((p, i) => { p.role = i < nf ? 'fake' : 'toy'; });
     this.t0 = this.t; this.sab = null; this.sabCd = this.t + 15; this.doors = {}; this.doorCd = {}; this.bodies = []; this.meeting = null; this.votes = {}; this.seats = {};
     this.quit = false; this.phase = 'intro'; this.playAt = this.t + 6; this.meetAt = this.playAt + s.meetingCd;
@@ -219,11 +220,12 @@ export class Host {
     if (m.k === 'hello') { if (!p) this.addPlayer(id, m.name, m.cos, String(m.uid || id).slice(0, 40)); return; }
     if (!p) return;
     p.heard = this.t; const playing = p.playing && this.phase === 'play', live = playing && p.alive, s = this.settings;
+    if(playing&&this.arena.state.watch?.held[p.id]&& !['ping','bye','chat','kick','lobby'].includes(m.k))return;
     switch (m.k) {
       case 'ping': this.send(id, { k: 'pong', n: m.n, t: this.t }); break;
       case 'bye': this.removePlayer(id); break;
       case 'cos': if (this.phase === 'lobby' || !p.playing) {
-        const c = cleanCos(m.cos); const old = p.cos.color; p.cos.color = -1; c.color = this.freeColor(c.color); if (c.color !== cleanCos(m.cos).color) c.color = old >= 0 && this.freeColor(old) === old ? old : c.color; p.cos = c;
+        const c = cleanCos(m.cos); const old = p.cos.color; p.cos = { ...p.cos, color: -1 }; c.color = this.freeColor(c.color); if (c.color !== cleanCos(m.cos).color) c.color = old >= 0 && this.freeColor(old) === old ? old : c.color; p.cos = c;
         const n = String(m.name || '').replace(/[<>\n\r]/g, '').trim().slice(0, 12); if (n && n !== p.name) { p.name = ''; p.name = this.freeName(n); }
         if (this.phase === 'lobby') this.spreadToys(); this.lobbyChanged();
       } break;
@@ -284,7 +286,9 @@ export class Host {
   enemy(p:P,q:P){return combat(this.settings.mode)?this.arena.state.crew[p.id]!==this.arena.state.crew[q.id]:q.role==='toy';}
   kill(p: P, id: string, exposure=false): boolean {
     const v = this.players.get(id), s = this.settings;
-    if (!v || !v.alive || !v.playing || !p.alive || !this.enemy(p,v) || p.role !== 'fake' || p.vent >= 0 || v.vent >= 0 && s.mode !== 'hide' || this.t < p.kc || v.downUntil > this.t || this.arena.blind(p)) return false;
+    const gaze=this.arena.state.watch;
+    if(gaze&&watching(gaze,this.t))return false;
+    if (!v || this.arena.state.watch?.held[p.id] || this.arena.state.watch?.held[v.id] || !v.alive || !v.playing || !p.alive || !this.enemy(p,v) || p.role !== 'fake' || p.vent >= 0 || v.vent >= 0 && s.mode !== 'hide' || this.t < p.kc || v.downUntil > this.t || this.arena.blind(p)) return false;
     if (this.arena.br) return this.arena.br.smash(p, v);
     if (dist(p.x, p.y, v.x, v.y) > (exposure?2.6:s.killRange * 1.35 + 0.4) || !this.world.los(p.x, p.y, v.x, v.y, this.gt, this.doorList())) return false;
     if(s.mode==='midnight'&&!this.sees(p,v.x,v.y))return false;
@@ -478,7 +482,7 @@ export class Host {
   finish(win: Role, why: string) {
     this.phase = 'end'; this.endAt = this.t + 75; this.sab = null; this.meeting = null;
     this.log.push(`${this.gt.toFixed(0)}s ${win} win: ${why}`);
-    const roles = Object.fromEntries(this.active.map((p) => [p.id, this.arena.result(p)])), stats = Object.fromEntries(this.active.map((p) => [p.id, { tasks: p.tasksDone, kills: p.kills, place: this.arena.br?.pack(p)?.place || (this.arena.br ? 1 : undefined) }]));
+    const roles = Object.fromEntries(this.active.map((p) => [p.id, this.arena.result(p)])), stats = Object.fromEntries(this.active.map((p) => [p.id, { tasks: p.tasksDone, kills: p.kills,...this.arena.wear.get(p),broken:(this.arena.wear.get(p)?.broken??0)+Number(!p.alive), place: this.arena.br?.pack(p)?.place || (this.arena.br ? 1 : undefined) }]));
     for (const p of this.active) {
       const won = roles[p.id] === win, r: Reward = { base: 50, win: won ? 40 : 0, tasks: p.tasksDone * 4, kills: Math.min(p.kills, 6) * 8, extra: this.arena.br ? this.arena.br.bonus(p) : p.goodVotes * 6, total: 0 };
       r.total = r.base + r.win + r.tasks + r.kills + r.extra; if (won) p.wins++;
@@ -513,7 +517,7 @@ export class Host {
       }
       for (const p of this.active) {
         if (!p.connected && p.goneAt && t - p.goneAt > 25) { p.goneAt = 0; if (p.alive) { p.alive = false; this.gone(p); this.note(p.name + ' left the game.'); } this.forgetTasks(p); this.stateDirty = true; }
-        if(p.alive&&p.seat<0&&p.vent<0&&!this.arena.br?.air(p)){
+        if(p.alive&&!this.arena.state.watch?.held[p.id]&&p.seat<0&&p.vent<0&&!this.arena.br?.air(p)){
           const pad=this.world.transfer(p.x,p.y);
           if(pad){p.x=pad.dest.x;p.y=pad.dest.y;this.send(p.id,{k:'tp',x:p.x,y:p.y});this.all({k:'fx',e:'pad',x:pad.x,y:pad.y});this.all({k:'fx',e:'pad',x:p.x,y:p.y});p.mind?.landed(pad.x,pad.y);}
         }
